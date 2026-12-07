@@ -19,7 +19,7 @@ class Db {
     final path = p.join(await getDatabasesPath(), 'housewise.db');
     final opened = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE transactions('
             'id INTEGER PRIMARY KEY AUTOINCREMENT,'
@@ -43,15 +43,35 @@ class Db {
         await _createV2(d);
         await _createV3(d);
         await _addNoteMedia(d);
+        await _createV5(d);
       },
       onUpgrade: (d, oldV, newV) async {
         if (oldV < 2) await _createV2(d);
         if (oldV < 3) await _createV3(d);
         if (oldV < 4) await _addNoteMedia(d);
+        if (oldV < 5) await _createV5(d);
       },
     );
     _db = opened;
     return opened;
+  }
+
+  static Future<void> _createV5(Database d) async {
+    await d.execute('CREATE TABLE IF NOT EXISTS tasks('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+        'title TEXT NOT NULL,'
+        'details TEXT,'
+        'start TEXT NOT NULL,'
+        'every INTEGER NOT NULL DEFAULT 0,'
+        'unit TEXT NOT NULL DEFAULT \'month\','
+        'cat TEXT)');
+    await d.execute('CREATE TABLE IF NOT EXISTS task_done('
+        'task_id INTEGER NOT NULL,'
+        'date TEXT NOT NULL,'
+        'PRIMARY KEY(task_id, date))');
+    try {
+      await d.execute('ALTER TABLE receipts ADD COLUMN remind TEXT');
+    } catch (_) {}
   }
 
   static Future<void> _addNoteMedia(Database d) async {
@@ -292,6 +312,46 @@ class Db {
     } catch (_) {}
   }
 
+  // ---- organizer ----
+
+  static Future<List<DbRow>> tasks() async {
+    final d = await db;
+    return d.query('tasks', orderBy: 'title COLLATE NOCASE ASC');
+  }
+
+  static Future<int> saveTask(DbRow row) async {
+    final d = await db;
+    final data = Map<String, Object?>.from(row);
+    final id = data.remove('id');
+    if (id == null) return d.insert('tasks', data);
+    await d.update('tasks', data, where: 'id = ?', whereArgs: [id]);
+    return (id as num).toInt();
+  }
+
+  static Future<void> deleteTask(int id) async {
+    final d = await db;
+    await d.delete('tasks', where: 'id = ?', whereArgs: [id]);
+    await d.delete('task_done', where: 'task_id = ?', whereArgs: [id]);
+  }
+
+  /// Finished occurrences as "taskId|yyyy-mm-dd".
+  static Future<Set<String>> taskDoneSet() async {
+    final d = await db;
+    final rows = await d.query('task_done');
+    return {for (final r in rows) '${r['task_id']}|${r['date']}'};
+  }
+
+  static Future<void> setTaskDone(int id, String iso, bool done) async {
+    final d = await db;
+    if (done) {
+      await d.insert('task_done', {'task_id': id, 'date': iso},
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+    } else {
+      await d.delete('task_done',
+          where: 'task_id = ? AND date = ?', whereArgs: [id, iso]);
+    }
+  }
+
   // ---- notebook ----
 
   static Future<List<DbRow>> notes() async {
@@ -401,6 +461,8 @@ class Db {
     'notes',
     'receipts',
     'warranties',
+    'tasks',
+    'task_done',
   ];
 
   static Future<Map<String, List<DbRow>>> dumpAll() async {
@@ -437,6 +499,8 @@ class Db {
     await d.delete('notes');
     await d.delete('receipts');
     await d.delete('warranties');
+    await d.delete('tasks');
+    await d.delete('task_done');
     for (final f in ['receipts', 'warranties', 'notes']) {
       try {
         final dir = Directory(p.join(docsPath, f));

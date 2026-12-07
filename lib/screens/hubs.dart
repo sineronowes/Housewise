@@ -7,6 +7,7 @@ import 'calculators.dart';
 import 'converters.dart';
 import 'expenses.dart';
 import 'notes.dart';
+import 'organizer.dart';
 import 'passwords.dart';
 import 'receipts.dart';
 import 'utilities.dart';
@@ -113,6 +114,8 @@ Widget moneyHub() => HubScreen(titleKey: 'nav_money', items: [
     ]);
 
 Widget toolsHub() => HubScreen(titleKey: 'tools', items: [
+      HubItem(Icons.event_available, Hw.gold, 'organizer', 'organizer_sub',
+          () => const OrganizerScreen()),
       HubItem(Icons.menu_book, Hw.violet, 't_notes', '', () => const NotesScreen()),
       HubItem(Icons.calculate, Hw.cyan, 't_calc', '', () => const CalculatorsScreen()),
       HubItem(Icons.swap_horiz, Hw.amber, 't_conv', '', () => const ConvertersScreen()),

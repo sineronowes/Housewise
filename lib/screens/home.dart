@@ -10,6 +10,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../util.dart';
 import 'flow_card.dart';
+import 'planner_card.dart';
 import 'meters.dart';
 import 'utilities.dart';
 import 'warranties.dart';
@@ -95,6 +96,8 @@ class HomeScreenState extends State<HomeScreen> {
             _dashboard(context),
             const SizedBox(height: 16),
             FlowChartCard(reloadTick: _tick),
+            const SizedBox(height: 16),
+            PlannerCard(reloadTick: _tick),
           ],
         ),
       ),

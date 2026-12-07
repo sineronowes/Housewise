@@ -202,6 +202,7 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
   DateTime _date = DateTime.now();
+  DateTime? _remind;
   String _cat = 'shopping';
   String? _photo;
   String? _newPhoto; // taken in this session, removed again if not saved
@@ -220,6 +221,8 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
       _cat = (r['category'] as String?) ?? 'shopping';
       _note.text = (r['note'] as String?) ?? '';
       _photo = r['photo'] as String?;
+      final rm = r['remind'] as String?;
+      if (rm != null && rm.isNotEmpty) _remind = DateTime.tryParse(rm);
     }
   }
 
@@ -252,6 +255,16 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
     if (d != null) setState(() => _date = d);
   }
 
+  Future<void> _pickRemind() async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _remind ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (d != null) setState(() => _remind = d);
+  }
+
   Future<void> _save() async {
     if (_title.text.trim().isEmpty) {
       setState(() => _error = tr(context, 'need_title'));
@@ -268,6 +281,7 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
       'category': _cat,
       'note': _note.text.trim(),
       'photo': _photo,
+      'remind': _remind == null ? null : isoDate(_remind!),
     });
     _newPhoto = null;
     if (!mounted) return;
@@ -390,6 +404,20 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
               title: Text(prettyDate(context, isoDate(_date))),
               trailing: const Icon(Icons.edit_calendar),
               onTap: _pickDate,
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.notifications_active),
+              title: Text(_remind == null
+                  ? tr(context, 'remind_on')
+                  : '${tr(context, 'ev_receipt')}: ${prettyDate(context, isoDate(_remind!))}'),
+              trailing: _remind == null
+                  ? const Icon(Icons.edit_calendar)
+                  : IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() => _remind = null),
+                    ),
+              onTap: _pickRemind,
             ),
             TextField(
               controller: _note,
