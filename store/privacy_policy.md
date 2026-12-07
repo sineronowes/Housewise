@@ -1,0 +1,29 @@
+# Privacy Policy for Housewise
+
+Last updated: 6 December 2026
+
+Housewise ("the app") is published by BrightPath Apps.
+
+## Summary
+The app does not collect, transmit or share any personal data. Everything you enter stays on your phone.
+
+## What the app stores
+The income, expenses, budgets, utility bills, meter readings, notes, bill rates and settings you enter are saved in local storage on your device only. If you scan a meter, the photo is saved inside the app on your device so you can see it later.
+
+## What the app does not do
+- It does not require an account or sign-in.
+- It does not send your data or photos anywhere. Text in meter photos is read on your phone.
+- It does not contain ads, analytics or third-party tracking.
+- It does not access your contacts, location, microphone or files. Taking a meter photo opens your phone's camera app, or lets you choose a photo from your gallery; the app only receives the photo you take or choose.
+
+## Your control
+You can delete all data at any time from Settings > Delete all data. Deleting a reading deletes its photo. Uninstalling the app also removes its data from your device. Because data is not sent to us, we cannot recover it if you delete it or lose your phone.
+
+## Children
+The app is intended for adults and is not directed at children.
+
+## Changes
+If this policy changes, the new version will be posted at this address with an updated date.
+
+## Contact
+BrightPath Apps: [YOUR SUPPORT EMAIL]

@@ -1,0 +1,66 @@
+name: Build Android release
+
+# Every push builds the APK (for testing on your phone).
+# Press "Run workflow" by hand to also build and sign the AAB (for Google Play).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create Android project
+        run: bash tool/setup_android.sh
+
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+
+      - name: Build APK (for testing on a phone)
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64
+
+      - name: Show permissions used by the APK
+        run: |
+          AAPT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt"
+          "$AAPT" dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-release.apk || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: housewise-apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+
+      - name: Build app bundle (for Google Play)
+        if: github.event_name == 'workflow_dispatch'
+        run: flutter build appbundle --release
+
+      - name: Sign bundle with upload key
+        if: github.event_name == 'workflow_dispatch' && env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          KS_PASS="$KEYSTORE_PASSWORD" bash tool/sign_aab.sh "$RUNNER_TEMP/upload.jks" "$KEY_ALIAS"
+
+      - name: Upload AAB
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: housewise-aab
+          path: build/app/outputs/bundle/release/*.aab

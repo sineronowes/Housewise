@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+
+import '../db.dart';
+import '../l10n.dart';
+import '../state.dart';
+import '../util.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  Future<void> _wipe(BuildContext context) async {
+    final title = tr(context, 'delete_all');
+    final body = tr(context, 'delete_all_confirm');
+    final done = tr(context, 'all_deleted');
+    final ok = await confirm(context, title, body);
+    if (!ok) return;
+    await Db.deleteAll();
+    if (!context.mounted) return;
+    toast(context, done);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) => _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(tr(context, 'settings'))),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(tr(context, 'language'), style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment<String>(value: 'en', label: Text('English')),
+              ButtonSegment<String>(value: 'ur', label: Text('اردو')),
+            ],
+            selected: {app.lang},
+            onSelectionChanged: (s) => app.setLang(s.first),
+          ),
+          const SizedBox(height: 24),
+          Text(tr(context, 'reading_freq'), style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: [
+              ButtonSegment<String>(value: 'weekly', label: Text(tr(context, 'weekly'))),
+              ButtonSegment<String>(
+                  value: 'fortnightly', label: Text(tr(context, 'fortnightly'))),
+              ButtonSegment<String>(value: 'monthly', label: Text(tr(context, 'monthly'))),
+            ],
+            selected: {app.freq},
+            onSelectionChanged: (s) => app.setFreq(s.first),
+          ),
+          const SizedBox(height: 8),
+          Text(tr(context, 'freq_help'), style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 24),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.lock),
+              title: Text(tr(context, 'privacy')),
+              subtitle: Text(tr(context, 'privacy_note')),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.delete_forever),
+              title: Text(tr(context, 'delete_all')),
+              onTap: () => _wipe(context),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.info),
+              title: Text(tr(context, 'about')),
+              subtitle: const Text('Housewise 1.0.0 · BrightPath Apps'),
+              onTap: () => showAboutDialog(
+                context: context,
+                applicationName: 'Housewise',
+                applicationVersion: '1.0.0',
+                applicationLegalese: '© BrightPath Apps',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

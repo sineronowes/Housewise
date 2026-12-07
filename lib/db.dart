@@ -1,0 +1,289 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+
+import 'util.dart';
+
+typedef DbRow = Map<String, Object?>;
+
+/// Local SQLite storage. Everything stays on the device.
+class Db {
+  static Database? _db;
+
+  static Future<Database> get db async {
+    final existing = _db;
+    if (existing != null) return existing;
+    final path = p.join(await getDatabasesPath(), 'housewise.db');
+    final opened = await openDatabase(
+      path,
+      version: 2,
+      onCreate: (d, v) async {
+        await d.execute('CREATE TABLE transactions('
+            'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+            'type TEXT NOT NULL,'
+            'amount REAL NOT NULL,'
+            'category TEXT NOT NULL,'
+            'note TEXT,'
+            'date TEXT NOT NULL)');
+        await d.execute('CREATE TABLE budgets('
+            'category TEXT PRIMARY KEY,'
+            'amount REAL NOT NULL)');
+        await d.execute('CREATE TABLE bills('
+            'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+            'type TEXT NOT NULL,'
+            'month TEXT NOT NULL,'
+            'units REAL,'
+            'amount REAL NOT NULL,'
+            'due TEXT,'
+            'paid INTEGER NOT NULL DEFAULT 0,'
+            'note TEXT)');
+        await _createV2(d);
+      },
+      onUpgrade: (d, oldV, newV) async {
+        if (oldV < 2) await _createV2(d);
+      },
+    );
+    _db = opened;
+    return opened;
+  }
+
+  static Future<void> _createV2(Database d) async {
+    await d.execute('CREATE TABLE IF NOT EXISTS meters('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+        'name TEXT NOT NULL,'
+        'type TEXT NOT NULL,'
+        'meter_no TEXT,'
+        'unit TEXT)');
+    await d.execute('CREATE TABLE IF NOT EXISTS meter_readings('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+        'meter_id INTEGER NOT NULL,'
+        'value REAL NOT NULL,'
+        'date TEXT NOT NULL,'
+        'photo TEXT,'
+        'source TEXT,'
+        'note TEXT)');
+    await d.execute('CREATE TABLE IF NOT EXISTS notes('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+        'title TEXT,'
+        'body TEXT,'
+        'is_list INTEGER NOT NULL DEFAULT 0,'
+        'color INTEGER NOT NULL DEFAULT 0,'
+        'pinned INTEGER NOT NULL DEFAULT 0,'
+        'updated TEXT NOT NULL)');
+  }
+
+  // ---- income & expenses ----
+
+  static Future<List<DbRow>> txOfMonth(String key) async {
+    final d = await db;
+    return d.query(
+      'transactions',
+      where: 'date LIKE ?',
+      whereArgs: ['$key-%'],
+      orderBy: 'date DESC, id DESC',
+    );
+  }
+
+  static Future<void> saveTx(DbRow row) async {
+    final d = await db;
+    final data = Map<String, Object?>.from(row);
+    final id = data.remove('id');
+    if (id == null) {
+      await d.insert('transactions', data);
+    } else {
+      await d.update('transactions', data, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  static Future<void> deleteTx(int id) async {
+    final d = await db;
+    await d.delete('transactions', where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<double> expenseSum(String category, String key) async {
+    final d = await db;
+    final r = await d.rawQuery(
+      "SELECT SUM(amount) AS s FROM transactions "
+      "WHERE type = 'expense' AND category = ? AND date LIKE ?",
+      [category, '$key-%'],
+    );
+    if (r.isEmpty) return 0;
+    return (r.first['s'] as num?)?.toDouble() ?? 0;
+  }
+
+  // ---- budgets ----
+
+  static Future<Map<String, double>> budgets() async {
+    final d = await db;
+    final rows = await d.query('budgets');
+    return {
+      for (final r in rows)
+        r['category'] as String: (r['amount'] as num).toDouble(),
+    };
+  }
+
+  static Future<void> setBudget(String category, double amount) async {
+    final d = await db;
+    if (amount <= 0) {
+      await d.delete('budgets', where: 'category = ?', whereArgs: [category]);
+    } else {
+      await d.insert(
+        'budgets',
+        {'category': category, 'amount': amount},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+  }
+
+  // ---- utility bills ----
+
+  static Future<List<DbRow>> bills([String? type]) async {
+    final d = await db;
+    return d.query(
+      'bills',
+      where: type == null ? null : 'type = ?',
+      whereArgs: type == null ? null : [type],
+      orderBy: 'month DESC, id DESC',
+    );
+  }
+
+  static Future<void> saveBill(DbRow row) async {
+    final d = await db;
+    final data = Map<String, Object?>.from(row);
+    final id = data.remove('id');
+    if (id == null) {
+      await d.insert('bills', data);
+    } else {
+      await d.update('bills', data, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  static Future<void> deleteBill(int id) async {
+    final d = await db;
+    await d.delete('bills', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Unpaid bills that are overdue or due within [days] days.
+  static Future<int> dueSoonCount({int days = 7}) async {
+    final d = await db;
+    final limit = isoDate(DateTime.now().add(Duration(days: days)));
+    final r = await d.rawQuery(
+      'SELECT COUNT(*) AS c FROM bills '
+      'WHERE paid = 0 AND due IS NOT NULL AND due <= ?',
+      [limit],
+    );
+    return (r.first['c'] as num?)?.toInt() ?? 0;
+  }
+
+  // ---- meters and readings ----
+
+  static Future<List<DbRow>> meters() async {
+    final d = await db;
+    return d.query('meters', orderBy: 'id');
+  }
+
+  static Future<DbRow?> meter(int id) async {
+    final d = await db;
+    final r = await d.query('meters', where: 'id = ?', whereArgs: [id]);
+    return r.isEmpty ? null : r.first;
+  }
+
+  /// Returns the id of the saved meter.
+  static Future<int> saveMeter(DbRow row) async {
+    final d = await db;
+    final data = Map<String, Object?>.from(row);
+    final id = data.remove('id');
+    if (id == null) return d.insert('meters', data);
+    await d.update('meters', data, where: 'id = ?', whereArgs: [id]);
+    return (id as num).toInt();
+  }
+
+  static Future<void> deleteMeter(int id) async {
+    final d = await db;
+    final photos = await d.query('meter_readings',
+        columns: ['photo'], where: 'meter_id = ?', whereArgs: [id]);
+    for (final r in photos) {
+      await deletePhotoFile(r['photo'] as String?);
+    }
+    await d.delete('meter_readings', where: 'meter_id = ?', whereArgs: [id]);
+    await d.delete('meters', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Newest first. Pass [meterId] to get one meter only.
+  static Future<List<DbRow>> readings([int? meterId]) async {
+    final d = await db;
+    return d.query(
+      'meter_readings',
+      where: meterId == null ? null : 'meter_id = ?',
+      whereArgs: meterId == null ? null : [meterId],
+      orderBy: 'date DESC, id DESC',
+    );
+  }
+
+  static Future<void> saveReading(DbRow row) async {
+    final d = await db;
+    final data = Map<String, Object?>.from(row);
+    final id = data.remove('id');
+    if (id == null) {
+      await d.insert('meter_readings', data);
+    } else {
+      await d.update('meter_readings', data, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  static Future<void> deleteReading(int id) async {
+    final d = await db;
+    final r = await d.query('meter_readings',
+        columns: ['photo'], where: 'id = ?', whereArgs: [id]);
+    if (r.isNotEmpty) await deletePhotoFile(r.first['photo'] as String?);
+    await d.delete('meter_readings', where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<void> deletePhotoFile(String? path) async {
+    if (path == null || path.isEmpty) return;
+    try {
+      final f = File(path);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+  }
+
+  // ---- notebook ----
+
+  static Future<List<DbRow>> notes() async {
+    final d = await db;
+    return d.query('notes', orderBy: 'pinned DESC, updated DESC, id DESC');
+  }
+
+  static Future<void> saveNote(DbRow row) async {
+    final d = await db;
+    final data = Map<String, Object?>.from(row);
+    final id = data.remove('id');
+    if (id == null) {
+      await d.insert('notes', data);
+    } else {
+      await d.update('notes', data, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  static Future<void> deleteNote(int id) async {
+    final d = await db;
+    await d.delete('notes', where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<void> deleteAll() async {
+    final d = await db;
+    await d.delete('transactions');
+    await d.delete('budgets');
+    await d.delete('bills');
+    await d.delete('meter_readings');
+    await d.delete('meters');
+    await d.delete('notes');
+    try {
+      final dir = Directory(p.join(
+          (await getApplicationDocumentsDirectory()).path, 'meter_photos'));
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {}
+  }
+}
