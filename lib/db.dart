@@ -19,7 +19,7 @@ class Db {
     final path = p.join(await getDatabasesPath(), 'housewise.db');
     final opened = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE transactions('
             'id INTEGER PRIMARY KEY AUTOINCREMENT,'
@@ -42,14 +42,24 @@ class Db {
             'note TEXT)');
         await _createV2(d);
         await _createV3(d);
+        await _addNoteMedia(d);
       },
       onUpgrade: (d, oldV, newV) async {
         if (oldV < 2) await _createV2(d);
         if (oldV < 3) await _createV3(d);
+        if (oldV < 4) await _addNoteMedia(d);
       },
     );
     _db = opened;
     return opened;
+  }
+
+  static Future<void> _addNoteMedia(Database d) async {
+    for (final col in ['image', 'drawing', 'audio']) {
+      try {
+        await d.execute('ALTER TABLE notes ADD COLUMN $col TEXT');
+      } catch (_) {}
+    }
   }
 
   static Future<void> _createV2(Database d) async {
@@ -302,6 +312,17 @@ class Db {
 
   static Future<void> deleteNote(int id) async {
     final d = await db;
+    final r = await d.query('notes', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (r.isNotEmpty) {
+      for (final c in ['image', 'drawing', 'audio']) {
+        final rel = r.first[c] as String?;
+        if (rel == null || rel.isEmpty) continue;
+        try {
+          final f = File(p.join(docsPath, rel));
+          if (await f.exists()) await f.delete();
+        } catch (_) {}
+      }
+    }
     await d.delete('notes', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -416,7 +437,7 @@ class Db {
     await d.delete('notes');
     await d.delete('receipts');
     await d.delete('warranties');
-    for (final f in ['receipts', 'warranties']) {
+    for (final f in ['receipts', 'warranties', 'notes']) {
       try {
         final dir = Directory(p.join(docsPath, f));
         if (await dir.exists()) await dir.delete(recursive: true);

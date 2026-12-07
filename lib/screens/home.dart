@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../db.dart';
 import '../l10n.dart';
 import '../meter_data.dart';
+import '../state.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../util.dart';
@@ -123,18 +124,27 @@ class HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              GradientText(
                 tr(context, 'app_name').toUpperCase(),
-                style: const TextStyle(
-                  color: Hw.gold,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 2,
-                  shadows: [Shadow(color: Colors.black87, blurRadius: 6, offset: Offset(0, 3))],
+                style: TextStyle(
+                  fontFamily: 'Orbitron',
+                  fontVariations: const [FontVariation('wght', 800)],
+                  fontSize: 27,
+                  letterSpacing: app.lang == 'en' ? 3 : 0,
                 ),
               ),
-              Text(tr(context, 'tagline'),
-                  style: const TextStyle(color: Hw.muted, fontSize: 13)),
+              Text(
+                app.lang == 'en'
+                    ? tr(context, 'tagline').toUpperCase()
+                    : tr(context, 'tagline'),
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontWeight: FontWeight.w600,
+                  color: Hw.cyan,
+                  fontSize: 11.5,
+                  letterSpacing: app.lang == 'en' ? 2.2 : 0,
+                ),
+              ),
             ],
           ),
         ),
@@ -160,8 +170,7 @@ class HomeScreenState extends State<HomeScreen> {
         children: [
           Text(
             '${tr(context, 'quick_dashboard')} · ${monthLabel(context, monthKey(DateTime.now()))}',
-            style: const TextStyle(
-                color: Hw.text, fontSize: 16, fontWeight: FontWeight.w700),
+            style: hwTitle(size: 16),
           ),
           const SizedBox(height: 14),
           Row(

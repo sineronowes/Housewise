@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'state.dart';
+
 /// Colours of the Housewise look: deep navy, brushed gold, cyan glow.
 class Hw {
   static const Color bg = Color(0xFF070D1A);
@@ -55,15 +57,17 @@ ThemeData buildTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
+        fontFamily: 'Poppins',
         color: Hw.gold,
-        fontSize: 20,
+        fontSize: 21,
         fontWeight: FontWeight.w700,
-        letterSpacing: 0.4,
+        letterSpacing: 0.3,
+        shadows: [Shadow(color: Colors.black87, blurRadius: 6, offset: Offset(0, 2))],
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Hw.navBar,
-      indicatorColor: Hw.gold.withAlpha(46),
+      indicatorColor: Colors.transparent,
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
           color: s.contains(WidgetState.selected) ? Hw.cyan : Hw.muted,
@@ -185,6 +189,54 @@ class GlassCard extends StatelessWidget {
       foregroundDecoration: glassShine(radius: radius),
       padding: padding,
       child: child,
+    );
+  }
+}
+
+
+/// Heading text style (Poppins). Letter spacing is skipped for Urdu so letters stay joined.
+TextStyle hwTitle({double size = 18, Color color = Hw.text}) => TextStyle(
+      fontFamily: 'Poppins',
+      fontWeight: FontWeight.w700,
+      fontSize: size,
+      color: color,
+      letterSpacing: app.lang == 'en' ? 0.3 : 0,
+    );
+
+/// Text filled with a gradient and a soft drop shadow, for big titles.
+class GradientText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final List<Color> colors;
+  final TextAlign? align;
+  const GradientText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.colors = const [Color(0xFFFBE3A6), Color(0xFFD9B36B), Color(0xFFA9792B)],
+    this.align,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (r) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: colors,
+      ).createShader(Rect.fromLTWH(0, 0, r.width, r.height)),
+      child: Text(
+        text,
+        textAlign: align,
+        style: style.copyWith(
+          color: Colors.white,
+          shadows: const [
+            Shadow(color: Colors.black87, blurRadius: 8, offset: Offset(0, 4)),
+            Shadow(color: Color(0x66D9B36B), blurRadius: 18),
+          ],
+        ),
+      ),
     );
   }
 }

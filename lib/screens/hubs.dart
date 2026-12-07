@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n.dart';
+import '../state.dart';
 import '../theme.dart';
 import 'calculators.dart';
 import 'converters.dart';
@@ -20,7 +21,7 @@ class HubItem {
   const HubItem(this.icon, this.color, this.titleKey, this.subKey, this.build);
 }
 
-/// A tab's start page: big raised buttons that open the tools and input screens.
+/// A tab's start page: compact raised rows that open the tools and input screens.
 class HubScreen extends StatelessWidget {
   final String titleKey;
   final List<HubItem> items;
@@ -29,69 +30,75 @@ class HubScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, titleKey))),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          for (final it in items)
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          children: [
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: GestureDetector(
-                onTap: () => Navigator.of(context)
-                    .push(MaterialPageRoute<void>(builder: (_) => it.build())),
-                child: GlassCard(
-                  glow: it.color,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            center: const Alignment(-0.4, -0.5),
-                            colors: [
-                              it.color.withAlpha(120),
-                              it.color.withAlpha(30),
-                            ],
-                          ),
-                          border: Border.all(color: it.color.withAlpha(160)),
-                          boxShadow: [
-                            BoxShadow(
-                                color: it.color.withAlpha(70),
-                                blurRadius: 14,
-                                offset: const Offset(0, 5)),
-                          ],
-                        ),
-                        child: Icon(it.icon, color: Colors.white, size: 28),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(tr(context, it.titleKey),
-                                style: const TextStyle(
-                                    color: Hw.text,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800)),
-                            if (it.subKey.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 3),
-                                child: Text(tr(context, it.subKey),
-                                    style: const TextStyle(color: Hw.muted, fontSize: 13)),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Icon(Icons.chevron_right, color: it.color),
-                    ],
-                  ),
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+              child: GradientText(
+                tr(context, titleKey).toUpperCase(),
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 26,
+                  letterSpacing: app.lang == 'en' ? 2 : 0,
                 ),
               ),
             ),
-        ],
+            for (final it in items)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: GestureDetector(
+                  onTap: () => Navigator.of(context)
+                      .push(MaterialPageRoute<void>(builder: (_) => it.build())),
+                  child: GlassCard(
+                    glow: it.color,
+                    radius: 16,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              center: const Alignment(-0.4, -0.5),
+                              colors: [it.color.withAlpha(150), it.color.withAlpha(40)],
+                            ),
+                            border: Border.all(color: it.color.withAlpha(170)),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: it.color.withAlpha(80),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4)),
+                            ],
+                          ),
+                          child: Icon(it.icon, color: Colors.white, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(tr(context, it.titleKey),
+                                  style: hwTitle(size: 15.5)),
+                              if (it.subKey.isNotEmpty)
+                                Text(tr(context, it.subKey),
+                                    style: const TextStyle(
+                                        color: Hw.muted, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, color: it.color, size: 22),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

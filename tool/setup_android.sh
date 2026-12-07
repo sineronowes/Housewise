@@ -62,6 +62,10 @@ fi
 
 # Keep the app's private data (password vault, photos) out of Android cloud backups.
 sed -i 's/<application/<application android:allowBackup="false" android:fullBackupContent="false"/' android/app/src/main/AndroidManifest.xml
+# Microphone for voice notes in the notepad
+if ! grep -q "android.permission.RECORD_AUDIO" android/app/src/main/AndroidManifest.xml; then
+  sed -i '0,/<application/s//<uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+fi
 
 # Launcher icons (legacy + adaptive)
 cp -r assets_android/res/. android/app/src/main/res/

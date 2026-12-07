@@ -146,8 +146,7 @@ class _FlowChartCardState extends State<FlowChartCard>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(tr(context, 'cash_flow_title'),
-                    style: const TextStyle(
-                        color: Hw.text, fontSize: 17, fontWeight: FontWeight.w800)),
+                    style: hwTitle(size: 17)),
               ),
               IconButton(
                 tooltip: tr(context, 'export_pdf'),

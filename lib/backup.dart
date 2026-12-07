@@ -15,7 +15,7 @@ import 'util.dart';
 const String _magic = 'HWBK1\n';
 const String _dataName = 'data.json';
 const String _vaultName = 'vault.hwpv';
-const List<String> _photoFolders = ['receipts', 'warranties'];
+const List<String> _photoFolders = ['receipts', 'warranties', 'notes'];
 
 class BadBackup implements Exception {
   const BadBackup();
@@ -76,7 +76,9 @@ bool _safePhotoName(String name) {
   return parts.length == 2 &&
       _photoFolders.contains(parts[0]) &&
       parts[1].isNotEmpty &&
-      parts[1].endsWith('.jpg');
+      (parts[1].endsWith('.jpg') ||
+          parts[1].endsWith('.png') ||
+          parts[1].endsWith('.m4a'));
 }
 
 class _Entry {

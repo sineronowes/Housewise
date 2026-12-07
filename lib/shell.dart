@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'l10n.dart';
+import 'nav3d.dart';
 import 'screens/home.dart';
 import 'screens/hubs.dart';
 import 'screens/settings.dart';
@@ -55,6 +56,14 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
+  List<(IconData, Color, String)> _dests(BuildContext context) => const [
+        (Icons.home_rounded, Color(0xFFE8B84F), 'nav_home'),
+        (Icons.account_balance_wallet_rounded, Color(0xFF2FC98B), 'nav_money'),
+        (Icons.handyman_rounded, Color(0xFFFF8A3D), 'tools'),
+        (Icons.shield_rounded, Color(0xFF8B6BFF), 'nav_vault'),
+        (Icons.settings_rounded, Color(0xFF2EB5E8), 'nav_settings'),
+      ];
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -78,27 +87,15 @@ class _MainShellState extends State<MainShell> {
           child: NavigationBar(
             selectedIndex: _index,
             onDestinationSelected: _select,
+            indicatorColor: Colors.transparent,
+            height: 74,
             destinations: [
-              NavigationDestination(
-                  icon: const Icon(Icons.home_outlined),
-                  selectedIcon: const Icon(Icons.home),
-                  label: tr(context, 'nav_home')),
-              NavigationDestination(
-                  icon: const Icon(Icons.account_balance_wallet_outlined),
-                  selectedIcon: const Icon(Icons.account_balance_wallet),
-                  label: tr(context, 'nav_money')),
-              NavigationDestination(
-                  icon: const Icon(Icons.handyman_outlined),
-                  selectedIcon: const Icon(Icons.handyman),
-                  label: tr(context, 'tools')),
-              NavigationDestination(
-                  icon: const Icon(Icons.shield_outlined),
-                  selectedIcon: const Icon(Icons.shield),
-                  label: tr(context, 'nav_vault')),
-              NavigationDestination(
-                  icon: const Icon(Icons.settings_outlined),
-                  selectedIcon: const Icon(Icons.settings),
-                  label: tr(context, 'nav_settings')),
+              for (final d in _dests(context))
+                NavigationDestination(
+                  icon: Nav3D(icon: d.$1, color: d.$2, selected: false),
+                  selectedIcon: Nav3D(icon: d.$1, color: d.$2, selected: true),
+                  label: tr(context, d.$3),
+                ),
             ],
           ),
         ),
