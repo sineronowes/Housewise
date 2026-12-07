@@ -33,26 +33,4 @@ void main() {
     ]);
     expect(c, isNull);
   });
-
-  test('guess meter type from printed words', () {
-    expect(guessMeterType('LESCO\nkWh\n230V 50Hz\n01234.5'), 'electricity');
-    expect(guessMeterType('SNGPL GAS METER G4 m3/h'), 'gas');
-    expect(guessMeterType('WASA water meter DN15 m3'), 'water');
-    expect(guessMeterType('12345'), isNull);
-  });
-
-  test('match registered meter by number with OCR slips', () {
-    const meters = [MeterRef(1, 'AB123456'), MeterRef(2, '99887766')];
-    expect(matchMeterId('serial A8I23456 kWh', meters), 1); // B->8, I->1 folds
-    expect(matchMeterId('no serial here', meters), isNull);
-    expect(matchMeterId('No 99887766', meters), 2);
-  });
-
-  test('reading candidates', () {
-    final c = readingCandidates('kWh\n0 1 2 3 4\nSN 99887766', excludeDigits: {'99887766'});
-    expect(c.contains(1234), isTrue);
-    expect(c.contains(99887766), isFalse);
-    final ranked = readingCandidates('00500\n01234', lastValue: 1000);
-    expect(ranked.first, 1234);
-  });
 }

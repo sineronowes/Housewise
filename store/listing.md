@@ -4,7 +4,7 @@
 
 **Urdu store listing title (add as a translation in Play Console):** گھرداری: بجٹ اور بل
 
-**Short description (max 80):** Offline home budget, bills, meter scan, notes, calculators, Marla/Tola converters.
+**Short description (max 80):** Offline home budget, bills, receipts, warranties, passwords, notes, Marla/Tola tools.
 
 **Package name:** com.brightpathapps.housewise
 **Developer name:** BrightPath Apps

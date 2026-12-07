@@ -4,19 +4,48 @@ import 'package:flutter/material.dart';
 
 import '../db.dart';
 import '../l10n.dart';
+import '../theme.dart';
 import '../util.dart';
 
+/// Accent colour of each note (tab on the left edge), picked from the app palette.
 const List<Color> noteColors = [
-  Color(0xFFFFF59D), // yellow
-  Color(0xFFB2DFDB), // teal
-  Color(0xFFFFCCBC), // orange
-  Color(0xFFC5CAE9), // indigo
-  Color(0xFFF8BBD0), // pink
-  Color(0xFFC8E6C9), // green
-  Color(0xFFE1BEE7), // purple
+  Hw.gold,
+  Hw.cyan,
+  Hw.amber,
+  Hw.green,
+  Hw.violet,
+  Color(0xFFF472B6), // rose
+  Color(0xFF60A5FA), // blue
 ];
 
-const Color _ink = Color(0xFF1F2937);
+const Color _ink = Hw.text;
+
+/// Ruled "logbook page" background for the editor.
+class _RuledPaper extends CustomPainter {
+  final Color accent;
+  _RuledPaper(this.accent);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = accent.withAlpha(36)
+      ..strokeWidth = 1;
+    for (double y = 34; y < size.height; y += 34) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
+    }
+    // Margin rule, like a logbook page.
+    canvas.drawLine(
+      const Offset(44, 0),
+      Offset(44, size.height),
+      Paint()
+        ..color = accent.withAlpha(70)
+        ..strokeWidth = 1.4,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RuledPaper old) => old.accent != accent;
+}
 
 List<Map<String, Object?>> _decodeItems(String? body) {
   final out = <Map<String, Object?>>[];
@@ -140,40 +169,73 @@ class _NotesScreenState extends State<NotesScreen> {
     final preview = _preview(n);
     final pinned = (n['pinned'] as num).toInt() == 1;
     final isList = (n['is_list'] as num).toInt() == 1;
-    return Card(
-      color: color,
+    final updated = DateTime.tryParse((n['updated'] as String?) ?? '');
+    return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _open(row: n, isList: isList),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title.isEmpty ? (isList ? tr(context, 'new_list') : tr(context, 'new_note')) : title,
-                      style: const TextStyle(
-                          color: _ink, fontSize: 17, fontWeight: FontWeight.bold),
+      decoration: glassBox(glow: color, radius: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: () => _open(row: n, isList: isList),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(width: 6, color: color),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title.isEmpty
+                                    ? (isList
+                                        ? tr(context, 'new_list')
+                                        : tr(context, 'new_note'))
+                                    : title,
+                                style: const TextStyle(
+                                    color: _ink,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            if (isList)
+                              Icon(Icons.checklist, size: 18, color: color),
+                            if (pinned)
+                              Icon(Icons.push_pin, size: 18, color: color),
+                          ],
+                        ),
+                        if (updated != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              prettyDate(context, isoDate(updated)),
+                              style: TextStyle(
+                                  color: color,
+                                  fontSize: 11,
+                                  letterSpacing: 0.8,
+                                  fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        if (preview.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            preview,
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Hw.muted, height: 1.4),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  if (isList) const Icon(Icons.checklist, size: 18, color: _ink),
-                  if (pinned) const Icon(Icons.push_pin, size: 18, color: _ink),
-                ],
-              ),
-              if (preview.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  preview,
-                  maxLines: 5,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _ink),
                 ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -285,7 +347,7 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bg = noteColors[_color];
+    final accent = noteColors[_color];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
@@ -295,9 +357,8 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
         nav.pop();
       },
       child: Scaffold(
-        backgroundColor: bg,
+        backgroundColor: Hw.bg,
         appBar: AppBar(
-          backgroundColor: bg,
           foregroundColor: _ink,
           title: Text(_isList ? tr(context, 'new_list') : tr(context, 'new_note')),
           actions: [
@@ -313,8 +374,10 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
             ),
           ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
+        body: CustomPaint(
+          painter: _RuledPaper(accent),
+          child: ListView(
+          padding: const EdgeInsets.fromLTRB(56, 16, 16, 16),
           children: [
             Wrap(
               spacing: 8,
@@ -329,7 +392,7 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
                         color: noteColors[i],
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: _color == i ? _ink : Colors.black26,
+                          color: _color == i ? _ink : Colors.white24,
                           width: _color == i ? 3 : 1,
                         ),
                       ),
@@ -343,18 +406,20 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
               style: const TextStyle(color: _ink, fontSize: 22, fontWeight: FontWeight.bold),
               decoration: InputDecoration(
                 hintText: tr(context, 'title'),
+                filled: false,
                 border: InputBorder.none,
               ),
             ),
             if (!_isList)
               TextField(
                 controller: _body,
-                style: const TextStyle(color: _ink, fontSize: 17),
+                style: const TextStyle(color: _ink, fontSize: 17, height: 2.0),
                 minLines: 10,
                 maxLines: null,
                 keyboardType: TextInputType.multiline,
                 decoration: InputDecoration(
                   hintText: tr(context, 'write_here'),
+                  filled: false,
                   border: InputBorder.none,
                 ),
               )
@@ -375,6 +440,7 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
                         ),
                         decoration: InputDecoration(
                           hintText: tr(context, 'add_item'),
+                          filled: false,
                           border: InputBorder.none,
                         ),
                       ),
@@ -397,6 +463,7 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
               ),
             ],
           ],
+        ),
         ),
       ),
     );

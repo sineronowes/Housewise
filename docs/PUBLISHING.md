@@ -54,5 +54,5 @@ Increase the number after `+` in `pubspec.yaml` (for example `1.0.1+2`) for ever
 - Application id is `com.brightpathapps.housewise`. It cannot change after publishing.
 - Play requires a recent target API level. The newest stable Flutter handles this; the console warns you if it is too old.
 - The bill estimator ships with sample slab rates (labelled in the app). Users enter their own rates.
-- Meter scanning uses on-device text recognition and the phone's camera app. After each build the log of the step "Show permissions used by the APK" lists every permission the app asks for. Check it, and answer Data safety in Play Console to match (the app itself sends no data anywhere).
+- Receipt and warranty photos use the phone's camera app or gallery; the app has no internet code of its own. After each build the log of the step "Show permissions used by the APK" lists every permission the app asks for. Check it, and answer Data safety in Play Console to match (the app itself sends no data anywhere).
 - Not included yet (planned for later phases): currency rates, push reminders, backup/restore, PDF/Excel export, khata, ads, PIN lock.

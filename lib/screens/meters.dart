@@ -1,7 +1,4 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../db.dart';
 import '../l10n.dart';
@@ -9,7 +6,6 @@ import '../logic.dart';
 import '../meter_data.dart';
 import '../meter_logic.dart';
 import '../models.dart';
-import '../scan.dart';
 import '../util.dart';
 import '../widgets.dart';
 
@@ -77,106 +73,6 @@ class TrendText extends StatelessWidget {
   }
 }
 
-/// Camera / gallery -> read the photo -> open the reading form with suggestions.
-Future<void> chooseAndScan(BuildContext context, {int? meterId}) async {
-  final source = await showModalBottomSheet<ImageSource>(
-    context: context,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.photo_camera),
-            title: Text(tr(ctx, 'scan_camera')),
-            onTap: () => Navigator.pop(ctx, ImageSource.camera),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library),
-            title: Text(tr(ctx, 'from_gallery')),
-            onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-          ),
-        ],
-      ),
-    ),
-  );
-  if (source == null || !context.mounted) return;
-
-  final failMsg = tr(context, 'photo_failed');
-  final progressMsg = tr(context, 'scanning');
-  String? path;
-  try {
-    path = await pickMeterImage(source);
-  } catch (_) {
-    if (context.mounted) toast(context, failMsg);
-    return;
-  }
-  if (path == null || !context.mounted) return;
-
-  showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => PopScope(
-      canPop: false,
-      child: AlertDialog(
-        content: Row(
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(width: 16),
-            Expanded(child: Text(progressMsg)),
-          ],
-        ),
-      ),
-    ),
-  );
-
-  String text = '';
-  bool failed = false;
-  try {
-    text = await recognizeText(path);
-  } catch (_) {
-    failed = true;
-  }
-
-  final meters = await Db.meters();
-  final refs = [
-    for (final m in meters)
-      MeterRef((m['id'] as num).toInt(), m['meter_no'] as String?),
-  ];
-  final int? matchedId = meterId ?? matchMeterId(text, refs);
-  String? type = guessMeterType(text);
-  double? lastValue;
-  final exclude = <String>{};
-  if (matchedId != null) {
-    for (final m in meters) {
-      if ((m['id'] as num).toInt() == matchedId) {
-        type = m['type'] as String;
-        final no = (m['meter_no'] as String?) ?? '';
-        final digits = no.replaceAll(RegExp(r'[^0-9]'), '');
-        if (digits.isNotEmpty) exclude.add(digits);
-      }
-    }
-    final rs = await Db.readings(matchedId);
-    if (rs.isNotEmpty) lastValue = (rs.first['value'] as num).toDouble();
-  }
-  final cands = readingCandidates(text, lastValue: lastValue, excludeDigits: exclude);
-
-  if (!context.mounted) return;
-  Navigator.of(context, rootNavigator: true).pop(); // close progress dialog
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => ReadingEditScreen(
-        meterId: matchedId,
-        photoPath: path,
-        ocrText: text,
-        guessedType: type,
-        candidates: cands,
-        autoMatched: meterId == null && matchedId != null,
-        ocrFailed: failed,
-      ),
-    ),
-  );
-}
-
 // ------------------------------------------------------------------ tab
 
 class MetersTab extends StatefulWidget {
@@ -221,27 +117,10 @@ class _MetersTabState extends State<MetersTab> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () async {
-                    await chooseAndScan(context);
-                    _load();
-                  },
-                  icon: const Icon(Icons.document_scanner),
-                  label: Text(tr(context, 'scan_meter')),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: () => _push(const ReadingEditScreen()),
-                  icon: const Icon(Icons.edit),
-                  label: Text(tr(context, 'type_reading')),
-                ),
-              ),
-            ],
+          FilledButton.icon(
+            onPressed: () => _push(const ReadingEditScreen()),
+            icon: const Icon(Icons.edit),
+            label: Text(tr(context, 'type_reading')),
           ),
           const SizedBox(height: 8),
           if (_loaded && _items.isEmpty)
@@ -370,14 +249,6 @@ class _MeterDetailScreenState extends State<MeterDetailScreen> {
         title: Text(m['name'] as String),
         actions: [
           IconButton(
-            tooltip: tr(context, 'scan_meter'),
-            icon: const Icon(Icons.document_scanner),
-            onPressed: () async {
-              await chooseAndScan(context, meterId: widget.meterId);
-              _load();
-            },
-          ),
-          IconButton(
             tooltip: tr(context, 'edit'),
             icon: const Icon(Icons.edit),
             onPressed: () => _push(MeterEditScreen(row: m)),
@@ -454,11 +325,10 @@ class _MeterDetailScreenState extends State<MeterDetailScreen> {
       final d = value - prev;
       if (d >= 0) sub += ' · +${plainNum(d)} $unit';
     }
-    final hasPhoto = (r['photo'] as String?)?.isNotEmpty == true;
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: ListTile(
-        leading: Icon(hasPhoto ? Icons.photo_camera : Icons.edit_note),
+        leading: const Icon(Icons.edit_note),
         title: Text('${plainNum(value)} $unit', style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(sub),
         onTap: () => _push(ReadingEditScreen(row: r)),
@@ -472,8 +342,7 @@ class _MeterDetailScreenState extends State<MeterDetailScreen> {
 class MeterEditScreen extends StatefulWidget {
   final DbRow? row;
   final String? initialType;
-  final String ocrText;
-  const MeterEditScreen({super.key, this.row, this.initialType, this.ocrText = ''});
+  const MeterEditScreen({super.key, this.row, this.initialType});
 
   @override
   State<MeterEditScreen> createState() => _MeterEditScreenState();
@@ -539,7 +408,6 @@ class _MeterEditScreenState extends State<MeterEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cands = meterNoCandidates(widget.ocrText);
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.row == null ? tr(context, 'add_meter') : tr(context, 'edit')),
@@ -592,17 +460,6 @@ class _MeterEditScreenState extends State<MeterEditScreen> {
               border: const OutlineInputBorder(),
             ),
           ),
-          if (cands.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(tr(context, 'possible_numbers'), style: Theme.of(context).textTheme.bodySmall),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final c in cands)
-                  ActionChip(label: Text(c), onPressed: () => setState(() => _no.text = c)),
-              ],
-            ),
-          ],
           const SizedBox(height: 12),
           TextField(
             controller: _unit,
@@ -629,24 +486,8 @@ class _MeterEditScreenState extends State<MeterEditScreen> {
 class ReadingEditScreen extends StatefulWidget {
   final DbRow? row;
   final int? meterId;
-  final String? photoPath; // new photo from the camera/gallery (not saved yet)
-  final String ocrText;
-  final String? guessedType;
-  final List<double> candidates;
-  final bool autoMatched;
-  final bool ocrFailed;
 
-  const ReadingEditScreen({
-    super.key,
-    this.row,
-    this.meterId,
-    this.photoPath,
-    this.ocrText = '',
-    this.guessedType,
-    this.candidates = const [],
-    this.autoMatched = false,
-    this.ocrFailed = false,
-  });
+  const ReadingEditScreen({super.key, this.row, this.meterId});
 
   @override
   State<ReadingEditScreen> createState() => _ReadingEditScreenState();
@@ -658,7 +499,6 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
   DateTime _date = DateTime.now();
   final _value = TextEditingController();
   final _note = TextEditingController();
-  String? _photo;
   String? _error;
 
   @override
@@ -670,7 +510,6 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
       _value.text = fieldNum((r['value'] as num).toDouble());
       _date = DateTime.parse(r['date'] as String);
       _note.text = (r['note'] as String?) ?? '';
-      _photo = r['photo'] as String?;
     } else {
       _meterId = widget.meterId;
     }
@@ -698,10 +537,7 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
   Future<void> _newMeter() async {
     final id = await Navigator.of(context).push<int>(
       MaterialPageRoute<int>(
-        builder: (_) => MeterEditScreen(
-          initialType: widget.guessedType,
-          ocrText: widget.ocrText,
-        ),
+        builder: (_) => const MeterEditScreen(),
       ),
     );
     if (id == null || !mounted) return;
@@ -751,15 +587,12 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
       if (!ok) return;
     }
 
-    String? photo = _photo;
-    if (widget.photoPath != null) photo = await savePhoto(widget.photoPath!);
     await Db.saveReading({
       'id': myId,
       'meter_id': _meterId,
       'value': v,
       'date': dateIso,
-      'photo': photo,
-      'source': widget.photoPath != null ? 'scan' : (widget.row?['source'] ?? 'manual'),
+      'source': 'manual',
       'note': _note.text.trim(),
     });
     if (!mounted) return;
@@ -779,8 +612,6 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final previewPath = widget.photoPath ?? _photo;
-    final scanned = widget.photoPath != null;
     String? unit;
     for (final m in _meters) {
       if ((m['id'] as num).toInt() == _meterId) unit = m['unit'] as String?;
@@ -800,45 +631,6 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (previewPath != null && File(previewPath).existsSync())
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(previewPath),
-                  height: 200,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
-            ),
-          if (scanned)
-            Card(
-              color: Theme.of(context).colorScheme.tertiaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (widget.ocrFailed)
-                      Text(tr(context, 'scan_failed'))
-                    else ...[
-                      if (widget.autoMatched)
-                        Text('✓ ${tr(context, 'matched_meter')}',
-                            style: const TextStyle(fontWeight: FontWeight.bold))
-                      else if (widget.guessedType != null)
-                        Text(
-                          '${tr(context, 'looks_like')}: ${tr(context, widget.guessedType!)}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      Text(tr(context, 'scan_hint')),
-                    ],
-                  ],
-                ),
-              ),
-            ),
           Text(tr(context, 'select_meter'), style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Wrap(
@@ -863,26 +655,9 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          if (widget.candidates.isNotEmpty) ...[
-            Text(tr(context, 'pick_reading'), style: Theme.of(context).textTheme.bodySmall),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final c in widget.candidates)
-                  ActionChip(
-                    label: Text(fieldNum(c)),
-                    onPressed: () => setState(() {
-                      _value.text = fieldNum(c);
-                      _error = null;
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-          ],
           TextField(
             controller: _value,
-            autofocus: widget.row == null && !scanned,
+            autofocus: widget.row == null,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             style: const TextStyle(fontSize: 24),
             decoration: InputDecoration(

@@ -67,5 +67,5 @@ Future<bool> confirm(BuildContext c, String title, String body) async {
   return ok == true;
 }
 
-Color incomeColor(BuildContext c) => Colors.green.shade700;
-Color expenseColor(BuildContext c) => Colors.red.shade700;
+Color incomeColor(BuildContext c) => const Color(0xFF3DDC97);
+Color expenseColor(BuildContext c) => const Color(0xFFFF8A5B);

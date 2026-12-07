@@ -138,7 +138,7 @@ Color statusColor(BuildContext c, String status) {
     case 'overdue':
       return expenseColor(c);
     case 'due_soon':
-      return Colors.orange.shade800;
+      return Colors.orange.shade400;
     default:
       return Theme.of(c).colorScheme.onSurfaceVariant;
   }

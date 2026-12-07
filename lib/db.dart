@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'files.dart';
 import 'util.dart';
 
 typedef DbRow = Map<String, Object?>;
@@ -18,7 +19,7 @@ class Db {
     final path = p.join(await getDatabasesPath(), 'housewise.db');
     final opened = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE transactions('
             'id INTEGER PRIMARY KEY AUTOINCREMENT,'
@@ -40,9 +41,11 @@ class Db {
             'paid INTEGER NOT NULL DEFAULT 0,'
             'note TEXT)');
         await _createV2(d);
+        await _createV3(d);
       },
       onUpgrade: (d, oldV, newV) async {
         if (oldV < 2) await _createV2(d);
+        if (oldV < 3) await _createV3(d);
       },
     );
     _db = opened;
@@ -72,6 +75,29 @@ class Db {
         'color INTEGER NOT NULL DEFAULT 0,'
         'pinned INTEGER NOT NULL DEFAULT 0,'
         'updated TEXT NOT NULL)');
+  }
+
+  static Future<void> _createV3(Database d) async {
+    await d.execute('CREATE TABLE IF NOT EXISTS receipts('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+        'title TEXT NOT NULL,'
+        'store TEXT,'
+        'amount REAL,'
+        'date TEXT NOT NULL,'
+        'category TEXT,'
+        'note TEXT,'
+        'photo TEXT)');
+    await d.execute('CREATE TABLE IF NOT EXISTS warranties('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+        'item TEXT NOT NULL,'
+        'brand TEXT,'
+        'store TEXT,'
+        'serial TEXT,'
+        'purchase TEXT NOT NULL,'
+        'months INTEGER NOT NULL,'
+        'expiry TEXT NOT NULL,'
+        'note TEXT,'
+        'photo TEXT)');
   }
 
   // ---- income & expenses ----
@@ -272,6 +298,107 @@ class Db {
     await d.delete('notes', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---- receipt vault ----
+
+  static Future<List<DbRow>> receipts() async {
+    final d = await db;
+    return d.query('receipts', orderBy: 'date DESC, id DESC');
+  }
+
+  static Future<void> saveReceipt(DbRow row) async {
+    final d = await db;
+    final data = Map<String, Object?>.from(row);
+    final id = data.remove('id');
+    if (id == null) {
+      await d.insert('receipts', data);
+    } else {
+      await d.update('receipts', data, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  static Future<void> deleteReceipt(int id) async {
+    final d = await db;
+    final r = await d.query('receipts',
+        columns: ['photo'], where: 'id = ?', whereArgs: [id]);
+    if (r.isNotEmpty) await deletePhoto(r.first['photo'] as String?);
+    await d.delete('receipts', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- warranty vault ----
+
+  static Future<List<DbRow>> warranties() async {
+    final d = await db;
+    return d.query('warranties', orderBy: 'expiry ASC, id DESC');
+  }
+
+  static Future<void> saveWarranty(DbRow row) async {
+    final d = await db;
+    final data = Map<String, Object?>.from(row);
+    final id = data.remove('id');
+    if (id == null) {
+      await d.insert('warranties', data);
+    } else {
+      await d.update('warranties', data, where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
+  static Future<void> deleteWarranty(int id) async {
+    final d = await db;
+    final r = await d.query('warranties',
+        columns: ['photo'], where: 'id = ?', whereArgs: [id]);
+    if (r.isNotEmpty) await deletePhoto(r.first['photo'] as String?);
+    await d.delete('warranties', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Warranties that end within [days] days (not yet expired).
+  static Future<int> warrantiesEndingSoon({int days = 30}) async {
+    final d = await db;
+    final today = isoDate(DateTime.now());
+    final limit = isoDate(DateTime.now().add(Duration(days: days)));
+    final r = await d.rawQuery(
+      'SELECT COUNT(*) AS c FROM warranties WHERE expiry >= ? AND expiry <= ?',
+      [today, limit],
+    );
+    return (r.first['c'] as num?)?.toInt() ?? 0;
+  }
+
+  // ---- backup helpers ----
+
+  static const List<String> backupTables = [
+    'transactions',
+    'budgets',
+    'bills',
+    'meters',
+    'meter_readings',
+    'notes',
+    'receipts',
+    'warranties',
+  ];
+
+  static Future<Map<String, List<DbRow>>> dumpAll() async {
+    final d = await db;
+    final out = <String, List<DbRow>>{};
+    for (final t in backupTables) {
+      out[t] = await d.query(t);
+    }
+    return out;
+  }
+
+  /// Replaces everything in the database with [data] (rows keep their ids).
+  static Future<void> restoreAll(Map<String, List<DbRow>> data) async {
+    final d = await db;
+    await d.transaction((txn) async {
+      for (final t in backupTables) {
+        await txn.delete(t);
+      }
+      for (final t in backupTables) {
+        for (final row in data[t] ?? const <DbRow>[]) {
+          await txn.insert(t, row);
+        }
+      }
+    });
+  }
+
   static Future<void> deleteAll() async {
     final d = await db;
     await d.delete('transactions');
@@ -280,6 +407,14 @@ class Db {
     await d.delete('meter_readings');
     await d.delete('meters');
     await d.delete('notes');
+    await d.delete('receipts');
+    await d.delete('warranties');
+    for (final f in ['receipts', 'warranties']) {
+      try {
+        final dir = Directory(p.join(docsPath, f));
+        if (await dir.exists()) await dir.delete(recursive: true);
+      } catch (_) {}
+    }
     try {
       final dir = Directory(p.join(
           (await getApplicationDocumentsDirectory()).path, 'meter_photos'));

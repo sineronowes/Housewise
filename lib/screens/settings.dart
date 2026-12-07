@@ -4,6 +4,7 @@ import '../db.dart';
 import '../l10n.dart';
 import '../state.dart';
 import '../util.dart';
+import 'backup_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -59,6 +60,17 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Text(tr(context, 'freq_help'), style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 24),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.backup),
+              title: Text(tr(context, 't_backup')),
+              subtitle: Text(tr(context, 'backup_create_sub')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const BackupScreen()),
+              ),
+            ),
+          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.lock),

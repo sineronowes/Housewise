@@ -21,14 +21,9 @@ cp "$backup"/analysis_options.yaml analysis_options.yaml
 # App name shown under the icon
 sed -i 's/android:label="[^"]*"/android:label="Housewise"/' android/app/src/main/AndroidManifest.xml
 
-# R8 shrinking fails on ML Kit's optional language modules (Chinese/Japanese/Korean/Devanagari
-# classes that we do not include). Keep the rules and turn shrinking off so the build is safe.
-cat > android/app/proguard-rules.pro <<'PRO'
--dontwarn com.google.mlkit.vision.text.chinese.**
--dontwarn com.google.mlkit.vision.text.japanese.**
--dontwarn com.google.mlkit.vision.text.korean.**
--dontwarn com.google.mlkit.vision.text.devanagari.**
-PRO
+# Release build: skip the automatic lint check (it crashes in CI) and keep code shrinking off
+# so the build is predictable. The proguard file is kept for later.
+: > android/app/proguard-rules.pro
 if [ -f android/app/build.gradle.kts ]; then
 cat >> android/app/build.gradle.kts <<'KTS'
 
@@ -64,6 +59,9 @@ android {
 }
 GRV
 fi
+
+# Keep the app's private data (password vault, photos) out of Android cloud backups.
+sed -i 's/<application/<application android:allowBackup="false" android:fullBackupContent="false"/' android/app/src/main/AndroidManifest.xml
 
 # Launcher icons (legacy + adaptive)
 cp -r assets_android/res/. android/app/src/main/res/
