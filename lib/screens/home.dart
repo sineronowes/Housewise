@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../db.dart';
 import '../l10n.dart';
 import '../meter_data.dart';
+import '../models.dart';
 import '../theme.dart';
 import '../util.dart';
 import 'flow_card.dart';
