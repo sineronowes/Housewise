@@ -102,6 +102,13 @@ class Db {
 
   // ---- income & expenses ----
 
+  /// Transactions dated on or after [fromIso] (yyyy-MM-dd).
+  static Future<List<DbRow>> txSince(String fromIso) async {
+    final d = await db;
+    return d.query('transactions',
+        where: 'date >= ?', whereArgs: [fromIso], orderBy: 'date ASC');
+  }
+
   static Future<List<DbRow>> txOfMonth(String key) async {
     final d = await db;
     return d.query(

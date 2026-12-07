@@ -5,67 +5,49 @@ import 'package:flutter/material.dart';
 import '../db.dart';
 import '../l10n.dart';
 import '../meter_data.dart';
-import '../models.dart';
 import '../theme.dart';
 import '../util.dart';
-import 'calculators.dart';
-import 'converters.dart';
-import 'expenses.dart';
+import 'flow_card.dart';
 import 'meters.dart';
-import 'notes.dart';
-import 'passwords.dart';
-import 'receipts.dart';
-import 'settings.dart';
 import 'utilities.dart';
-import 'vault_hub.dart';
 import 'warranties.dart';
 
+/// Home tab: only the dashboard and the cash-flow graph.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<HomeScreen> createState() => HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class HomeScreenState extends State<HomeScreen> {
   double _income = 0;
   double _expense = 0;
   double _unpaid = 0;
   double _paid = 0;
   int _billsDue = 0;
   int _warrantySoon = 0;
+  int _tick = 0;
   List<MeterSummary> _meters = [];
-  List<String> _monthLabels = [];
-  List<double> _incomeSeries = [];
-  List<double> _expenseSeries = [];
 
   @override
   void initState() {
     super.initState();
-    _load();
+    reload();
   }
 
-  Future<void> _load() async {
-    final now = DateTime.now();
-    final incomes = <double>[];
-    final expenses = <double>[];
-    final labels = <String>[];
-    for (var i = 5; i >= 0; i--) {
-      final d = DateTime(now.year, now.month - i, 1);
-      final rows = await Db.txOfMonth(monthKey(d));
-      double inc = 0;
-      double exp = 0;
-      for (final r in rows) {
-        final a = (r['amount'] as num).toDouble();
-        if (r['type'] == 'income') {
-          inc += a;
-        } else {
-          exp += a;
-        }
+  /// Called by the shell whenever the Home tab is shown again.
+  Future<void> reload() async {
+    final rows = await Db.txOfMonth(monthKey(DateTime.now()));
+    double inc = 0;
+    double exp = 0;
+    for (final r in rows) {
+      final a = (r['amount'] as num).toDouble();
+      if (r['type'] == 'income') {
+        inc += a;
+      } else {
+        exp += a;
       }
-      incomes.add(inc);
-      expenses.add(exp);
-      labels.add('${d.month}');
     }
     final bills = await Db.bills();
     double unpaid = 0;
@@ -83,54 +65,25 @@ class _HomeScreenState extends State<HomeScreen> {
     final meters = await loadMeterSummaries();
     if (!mounted) return;
     setState(() {
-      _income = incomes.last;
-      _expense = expenses.last;
-      _incomeSeries = incomes;
-      _expenseSeries = expenses;
-      _monthLabels = labels;
+      _income = inc;
+      _expense = exp;
       _unpaid = unpaid;
       _paid = paid;
       _billsDue = due;
       _warrantySoon = soon;
       _meters = meters;
+      _tick++;
     });
   }
 
   Future<void> _open(Widget screen) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
-    _load();
+    reload();
   }
 
   @override
   Widget build(BuildContext context) {
-    final readingsDue = _meters.where((m) => m.due).length;
-    final balance = _income - _expense;
     return Scaffold(
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: 0,
-        onDestinationSelected: (i) {
-          if (i == 1) _open(const ExpensesScreen());
-          if (i == 2) _open(const VaultHubScreen());
-          if (i == 3) _open(const SettingsScreen());
-        },
-        destinations: [
-          NavigationDestination(
-              icon: const Icon(Icons.home_outlined),
-              selectedIcon: const Icon(Icons.home),
-              label: tr(context, 'nav_home')),
-          NavigationDestination(
-              icon: const Icon(Icons.swap_vert),
-              label: tr(context, 'nav_money')),
-          NavigationDestination(
-              icon: const Icon(Icons.shield_outlined),
-              selectedIcon: const Icon(Icons.shield),
-              label: tr(context, 'nav_vault')),
-          NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              selectedIcon: const Icon(Icons.settings),
-              label: tr(context, 'nav_settings')),
-        ],
-      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -138,120 +91,31 @@ class _HomeScreenState extends State<HomeScreen> {
             _header(context),
             const SizedBox(height: 16),
             _dashboard(context),
-            const SizedBox(height: 12),
-            if (_billsDue > 0)
-              _banner(
-                icon: Icons.notifications_active,
-                text: '${tr(context, 'bills_due')}: $_billsDue',
-                color: Hw.red,
-                onTap: () => _open(const UtilitiesScreen()),
-              ),
-            if (readingsDue > 0)
-              _banner(
-                icon: Icons.speed,
-                text: '${tr(context, 'readings_due')}: $readingsDue',
-                color: Hw.amber,
-                onTap: () => _open(const UtilitiesScreen(initialTab: 1)),
-              ),
-            if (_warrantySoon > 0)
-              _banner(
-                icon: Icons.verified_user,
-                text: '${tr(context, 'warranty_ending')}: $_warrantySoon',
-                color: Hw.green,
-                onTap: () => _open(const WarrantiesScreen()),
-              ),
-            sectionTitle2(context, tr(context, 'tools')),
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 1.35,
-              children: [
-                _Tile(
-                  Icons.receipt_long,
-                  tr(context, 't_utils'),
-                  _unpaid > 0
-                      ? '${tr(context, 'unpaid_label')}: ${money(_unpaid)}'
-                      : tr(context, 'all_paid'),
-                  Hw.cyan,
-                  () => _open(const UtilitiesScreen()),
-                ),
-                _Tile(
-                  Icons.account_balance_wallet,
-                  tr(context, 't_money'),
-                  '${tr(context, 'balance')}: ${money(balance)}',
-                  Hw.gold,
-                  () => _open(const ExpensesScreen()),
-                ),
-                _Tile(
-                  Icons.document_scanner,
-                  tr(context, 't_receipts'),
-                  tr(context, 'receipts_sub'),
-                  Hw.amber,
-                  () => _open(const ReceiptsScreen()),
-                ),
-                _Tile(
-                  Icons.verified_user,
-                  tr(context, 't_warranty'),
-                  tr(context, 'warranty_sub'),
-                  Hw.green,
-                  () => _open(const WarrantiesScreen()),
-                ),
-                _Tile(
-                  Icons.lock,
-                  tr(context, 't_passwords'),
-                  tr(context, 'passwords_sub'),
-                  Hw.gold,
-                  () => _open(const PasswordsScreen()),
-                ),
-                _Tile(
-                  Icons.menu_book,
-                  tr(context, 't_notes'),
-                  '',
-                  Hw.violet,
-                  () => _open(const NotesScreen()),
-                ),
-                _Tile(
-                  Icons.calculate,
-                  tr(context, 't_calc'),
-                  '',
-                  Hw.cyan,
-                  () => _open(const CalculatorsScreen()),
-                ),
-                _Tile(
-                  Icons.swap_horiz,
-                  tr(context, 't_conv'),
-                  '',
-                  Hw.amber,
-                  () => _open(const ConvertersScreen()),
-                ),
-              ],
-            ),
             const SizedBox(height: 16),
-            _meterCard(context),
-            const SizedBox(height: 16),
-            _cashFlow(context),
+            FlowChartCard(reloadTick: _tick),
           ],
         ),
       ),
     );
   }
 
-  Widget sectionTitle2(BuildContext context, String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-        child: Text(text,
-            style: const TextStyle(
-                color: Hw.gold, fontSize: 18, fontWeight: FontWeight.w700)),
-      );
-
   Widget _header(BuildContext context) {
     return Row(
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: Image.asset('assets/logo.png', width: 52, height: 52),
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                  color: Hw.gold.withAlpha(70),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6)),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Image.asset('assets/logo.png', width: 52, height: 52),
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -265,6 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 2,
+                  shadows: [Shadow(color: Colors.black87, blurRadius: 6, offset: Offset(0, 3))],
                 ),
               ),
               Text(tr(context, 'tagline'),
@@ -283,11 +148,12 @@ class _HomeScreenState extends State<HomeScreen> {
         _income > 0 ? math.min(1.0, _expense / _income) : (_expense > 0 ? 1.0 : 0.0);
     final billsTotal = _paid + _unpaid;
     final utilProgress = billsTotal > 0 ? _paid / billsTotal : 0.0;
-    final spentPct =
-        _income > 0 ? '${(_expense / _income * 100).toStringAsFixed(0)}% ${tr(context, 'spent_pct')}' : '';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: glassBox(),
+    final spentPct = _income > 0
+        ? '${(_expense / _income * 100).toStringAsFixed(0)}% ${tr(context, 'spent_pct')}'
+        : '';
+    final readingsDue = _meters.where((m) => m.due).length;
+    final shown = _meters.take(3).toList();
+    return GlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -300,20 +166,89 @@ class _HomeScreenState extends State<HomeScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _ring(tr(context, 'income'), money(_income), '', Icons.attach_money,
+              _ring(tr(context, 'income'), money(_income), '', Icons.trending_up,
                   Hw.cyan, incomeProgress),
               _ring(tr(context, 'expense'), money(_expense), spentPct,
-                  Icons.arrow_downward, Hw.amber, expenseProgress),
+                  Icons.trending_down, Hw.amber, expenseProgress),
               _ring(
                   tr(context, 'utility_balance'),
                   money(_unpaid),
                   _unpaid > 0 ? tr(context, 'unpaid_label') : tr(context, 'all_paid'),
-                  Icons.power,
+                  Icons.bolt,
                   const Color(0xFF4FC3F7),
                   utilProgress),
             ],
           ),
+          if (_billsDue > 0 || readingsDue > 0 || _warrantySoon > 0) ...[
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (_billsDue > 0)
+                  _chip(Icons.notifications_active,
+                      '${tr(context, 'bills_due')}: $_billsDue', Hw.red,
+                      () => _open(const UtilitiesScreen())),
+                if (readingsDue > 0)
+                  _chip(Icons.speed, '${tr(context, 'readings_due')}: $readingsDue',
+                      Hw.amber, () => _open(const UtilitiesScreen(initialTab: 1))),
+                if (_warrantySoon > 0)
+                  _chip(Icons.verified_user,
+                      '${tr(context, 'warranty_ending')}: $_warrantySoon', Hw.green,
+                      () => _open(const WarrantiesScreen())),
+              ],
+            ),
+          ],
+          if (shown.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Divider(height: 1),
+            const SizedBox(height: 6),
+            for (final m in shown)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 16,
+                      backgroundColor: meterColor(m.type),
+                      foregroundColor: Colors.white,
+                      child: Icon(utilIcon(m.type), size: 18),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(m.name, overflow: TextOverflow.ellipsis)),
+                    TrendText(trend: m.trend, unit: m.unit),
+                  ],
+                ),
+              ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _chip(IconData icon, String text, Color c, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: c.withAlpha(34),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: c.withAlpha(140)),
+          boxShadow: [
+            BoxShadow(color: c.withAlpha(50), blurRadius: 8, offset: const Offset(0, 3)),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: c, size: 16),
+            const SizedBox(width: 6),
+            Text(text,
+                style: const TextStyle(
+                    color: Hw.text, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          ],
+        ),
       ),
     );
   }
@@ -324,11 +259,16 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         children: [
           SizedBox(
-            width: 78,
-            height: 78,
-            child: CustomPaint(
-              painter: _RingPainter(progress, color),
-              child: Center(child: Icon(icon, color: color, size: 28)),
+            width: 84,
+            height: 84,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: progress),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (context, v, _) => CustomPaint(
+                painter: _Ring3DPainter(v, color),
+                child: Center(child: Icon(icon, color: Colors.white, size: 28)),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -353,305 +293,96 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Widget _banner({
-    required IconData icon,
-    required String text,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: color.withAlpha(30),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: color.withAlpha(110)),
-            ),
-            child: Row(
-              children: [
-                Icon(icon, color: color),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(text,
-                      style: const TextStyle(
-                          color: Hw.text, fontWeight: FontWeight.w600)),
-                ),
-                Icon(Icons.chevron_right, color: color),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _meterCard(BuildContext context) {
-    final shown = _meters.take(4).toList();
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: glassBox(glow: Hw.cyan),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.insights, color: Hw.cyan),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  tr(context, 'meter_usage'),
-                  style: const TextStyle(
-                      color: Hw.text, fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (shown.isEmpty) ...[
-            Text(tr(context, 'no_meters_hint')),
-            const SizedBox(height: 8),
-            FilledButton.tonal(
-              onPressed: () => _open(const UtilitiesScreen(initialTab: 1)),
-              child: Text(tr(context, 'add_meters')),
-            ),
-          ],
-          for (final m in shown)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: meterColor(m.type),
-                    foregroundColor: Colors.white,
-                    child: Icon(utilIcon(m.type), size: 20),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(m.name, overflow: TextOverflow.ellipsis)),
-                  TrendText(trend: m.trend, unit: m.unit),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _cashFlow(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      decoration: glassBox(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(tr(context, 'cash_flow'),
-              style: const TextStyle(
-                  color: Hw.text, fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              _legend(Hw.cyan, tr(context, 'income')),
-              const SizedBox(width: 16),
-              _legend(Hw.amber, tr(context, 'expense')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 140,
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: CustomPaint(
-                size: const Size(double.infinity, 140),
-                painter: _LinePainter(_incomeSeries, _expenseSeries, _monthLabels),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _legend(Color c, String label) => Row(
-        children: [
-          Container(
-            width: 14,
-            height: 4,
-            decoration:
-                BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
-          ),
-          const SizedBox(width: 6),
-          Text(label, style: const TextStyle(color: Hw.muted, fontSize: 12)),
-        ],
-      );
 }
 
-class _RingPainter extends CustomPainter {
+/// A ring that looks like a glowing tube: dark groove, gradient sweep, highlight.
+class _Ring3DPainter extends CustomPainter {
   final double progress;
   final Color color;
-  _RingPainter(this.progress, this.color);
+  _Ring3DPainter(this.progress, this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.width / 2 - 6;
-    final track = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
-      ..color = color.withAlpha(45);
-    canvas.drawCircle(center, radius, track);
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    final p = progress.clamp(0.0, 1.0);
-    if (p > 0) {
-      canvas.drawArc(Rect.fromCircle(center: center, radius: radius),
-          -math.pi / 2, 2 * math.pi * p, false, arc);
-    }
-  }
+    final c = size.center(Offset.zero);
+    final stroke = 11.0;
+    final r = size.width / 2 - stroke;
+    final rect = Rect.fromCircle(center: c, radius: r);
 
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.progress != progress || old.color != color;
-}
-
-class _LinePainter extends CustomPainter {
-  final List<double> income;
-  final List<double> expense;
-  final List<String> labels;
-  _LinePainter(this.income, this.expense, this.labels);
-
-  void _line(Canvas canvas, List<double> v, double maxV, Size size, Color c) {
-    if (v.length < 2) return;
-    final left = 0.0;
-    final w = size.width - left;
-    final h = size.height - 22;
-    final path = Path();
-    final pts = <Offset>[];
-    for (var i = 0; i < v.length; i++) {
-      final x = left + w * i / (v.length - 1);
-      final y = h - (maxV > 0 ? v[i] / maxV * (h - 8) : 0) - 4;
-      pts.add(Offset(x, y));
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6
-          ..strokeJoin = StrokeJoin.round
-          ..color = c);
-    for (final o in pts) {
-      canvas.drawCircle(o, 3.5, Paint()..color = c);
-    }
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final grid = Paint()
-      ..color = Hw.muted.withAlpha(40)
-      ..strokeWidth = 1;
-    final h = size.height - 22;
-    for (var i = 0; i < 4; i++) {
-      final y = 4 + (h - 8) * i / 3;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
-    double maxV = 0;
-    for (final v in [...income, ...expense]) {
-      if (v > maxV) maxV = v;
-    }
-    _line(canvas, income, maxV, size, Hw.cyan);
-    _line(canvas, expense, maxV, size, Hw.amber);
-    for (var i = 0; i < labels.length; i++) {
-      final tp = TextPainter(
-        text: TextSpan(
-            text: labels[i],
-            style: const TextStyle(color: Hw.muted, fontSize: 11)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final x = labels.length > 1
-          ? size.width * i / (labels.length - 1)
-          : size.width / 2;
-      tp.paint(canvas, Offset(math.min(math.max(x - tp.width / 2, 0), size.width - tp.width), size.height - 16));
-    }
-  }
-
-  @override
-  bool shouldRepaint(_LinePainter old) => true;
-}
-
-class _Tile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String sub;
-  final Color color;
-  final VoidCallback onTap;
-  const _Tile(this.icon, this.label, this.sub, this.color, this.onTap);
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: glassBox(glow: color),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: color.withAlpha(36),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: color.withAlpha(140)),
-                  ),
-                  child: Icon(icon, color: color, size: 24),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Hw.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (sub.isNotEmpty)
-                      Text(
-                        sub,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Hw.muted, fontSize: 12),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    // inner dome (sphere feel)
+    canvas.drawCircle(
+      c,
+      r - stroke / 2,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.4, -0.5),
+          colors: [color.withAlpha(90), color.withAlpha(12)],
+        ).createShader(rect),
+    );
+    // groove
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..color = const Color(0xFF050912),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Colors.white.withAlpha(30),
+    );
+    if (progress <= 0) return;
+    final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
+    const start = -math.pi / 2;
+    // glow
+    canvas.drawArc(
+      rect,
+      start,
+      sweep,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke + 6
+        ..strokeCap = StrokeCap.round
+        ..color = color.withAlpha(70)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    );
+    // main arc with gradient
+    canvas.drawArc(
+      rect,
+      start,
+      sweep,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..shader = SweepGradient(
+          startAngle: 0,
+          endAngle: 2 * math.pi,
+          colors: [color.withAlpha(150), Colors.white, color],
+          transform: const GradientRotation(start),
+        ).createShader(rect),
+    );
+    // highlight line on top of the tube
+    canvas.drawArc(
+      rect.deflate(stroke * 0.22),
+      start,
+      sweep,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withAlpha(110),
     );
   }
+
+  @override
+  bool shouldRepaint(_Ring3DPainter old) =>
+      old.progress != progress || old.color != color;
 }

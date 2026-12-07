@@ -358,7 +358,7 @@ class _BillEditScreenState extends State<BillEditScreen> {
             style: const TextStyle(fontSize: 22),
             decoration: InputDecoration(
               labelText: tr(context, 'amount'),
-              prefixText: 'Rs ',
+              prefixText: '${app.currencySymbol} ',
               errorText: _error,
               border: const OutlineInputBorder(),
             ),

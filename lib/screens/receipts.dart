@@ -7,6 +7,7 @@ import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../state.dart';
 import '../util.dart';
 import '../widgets.dart';
 
@@ -366,7 +367,7 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
                   const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                 labelText: tr(context, 'amount'),
-                prefixText: 'Rs ',
+                prefixText: '${app.currencySymbol} ',
               ),
             ),
             const SizedBox(height: 12),

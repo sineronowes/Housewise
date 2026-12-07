@@ -109,26 +109,82 @@ ThemeData buildTheme() {
       contentTextStyle: TextStyle(color: Hw.text),
       behavior: SnackBarBehavior.floating,
     ),
+    cardTheme: CardThemeData(
+      color: Hw.surface,
+      elevation: 8,
+      shadowColor: Colors.black,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: Hw.gold.withAlpha(50)),
+      ),
+    ),
     dividerColor: const Color(0xFF22304A),
   );
 }
 
-/// Glass-style panel used across the app.
+/// Raised glass panel with layered shadows, used across the app.
 BoxDecoration glassBox({Color? glow, double radius = 20}) {
+  final g = glow ?? Hw.gold;
   return BoxDecoration(
     gradient: const LinearGradient(
-      colors: [Color(0xFF14233D), Color(0xFF0C1629)],
+      colors: [Color(0xFF1F3459), Color(0xFF0F1B33), Color(0xFF0A1222)],
+      stops: [0.0, 0.55, 1.0],
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
     borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: (glow ?? Hw.gold).withAlpha(90)),
+    border: Border.all(color: g.withAlpha(120), width: 1.2),
     boxShadow: [
       BoxShadow(
-        color: (glow ?? Hw.gold).withAlpha(34),
-        blurRadius: 14,
-        offset: const Offset(0, 4),
+        color: Colors.black.withAlpha(180),
+        blurRadius: 22,
+        offset: const Offset(0, 12),
+      ),
+      BoxShadow(
+        color: g.withAlpha(48),
+        blurRadius: 20,
+        spreadRadius: -3,
+        offset: const Offset(0, 5),
       ),
     ],
   );
+}
+
+/// Soft light on the top edge, makes a panel look raised.
+BoxDecoration glassShine({double radius = 20}) {
+  return BoxDecoration(
+    borderRadius: BorderRadius.circular(radius),
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Colors.white.withAlpha(30), Colors.white.withAlpha(0)],
+      stops: const [0.0, 0.4],
+    ),
+  );
+}
+
+/// A raised, glowing panel.
+class GlassCard extends StatelessWidget {
+  final Widget child;
+  final Color? glow;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  const GlassCard({
+    super.key,
+    required this.child,
+    this.glow,
+    this.radius = 20,
+    this.padding = const EdgeInsets.all(16),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: glassBox(glow: glow, radius: radius),
+      foregroundDecoration: glassShine(radius: radius),
+      padding: padding,
+      child: child,
+    );
+  }
 }

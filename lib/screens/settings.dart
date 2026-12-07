@@ -4,7 +4,9 @@ import '../db.dart';
 import '../l10n.dart';
 import '../state.dart';
 import '../util.dart';
+import '../currencies.dart';
 import 'backup_screen.dart';
+import 'currency_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -44,7 +46,20 @@ class SettingsScreen extends StatelessWidget {
             selected: {app.lang},
             onSelectionChanged: (s) => app.setLang(s.first),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.payments),
+              title: Text(tr(context, 'currency')),
+              subtitle: Text(
+                  '${app.currency} · ${currencyByCode(app.currency).name}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const CurrencyScreen()),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           Text(tr(context, 'reading_freq'), style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           SegmentedButton<String>(

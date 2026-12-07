@@ -4,6 +4,7 @@ import '../db.dart';
 import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
+import '../state.dart';
 import '../util.dart';
 import '../widgets.dart';
 
@@ -352,7 +353,7 @@ class _TxEditScreenState extends State<TxEditScreen> {
             style: const TextStyle(fontSize: 22),
             decoration: InputDecoration(
               labelText: tr(context, 'amount'),
-              prefixText: 'Rs ',
+              prefixText: '${app.currencySymbol} ',
               errorText: _error,
               border: const OutlineInputBorder(),
             ),
@@ -437,7 +438,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
             labelText: tr(ctx, 'monthly_limit'),
-            prefixText: 'Rs ',
+            prefixText: '${app.currencySymbol} ',
             helperText: tr(ctx, 'empty_removes'),
           ),
         ),

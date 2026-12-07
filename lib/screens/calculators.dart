@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n.dart';
 import '../logic.dart';
+import '../state.dart';
 import '../util.dart';
 import '../widgets.dart';
 
@@ -323,7 +324,7 @@ class _LoanCalcScreenState extends State<LoanCalcScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          numField(_amount, tr(context, 'loan_amount'), _refresh, suffix: 'Rs'),
+          numField(_amount, tr(context, 'loan_amount'), _refresh, suffix: app.currencySymbol),
           numField(_rate, tr(context, 'annual_rate'), _refresh, suffix: '%'),
           numField(_months, tr(context, 'months'), _refresh),
           resultCard(context, [
@@ -398,15 +399,15 @@ class _ZakatCalcScreenState extends State<ZakatCalcScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          numField(_cash, tr(context, 'z_cash'), _refresh, suffix: 'Rs'),
+          numField(_cash, tr(context, 'z_cash'), _refresh, suffix: app.currencySymbol),
           numField(_gold, tr(context, 'z_gold'), _refresh, suffix: tr(context, 'u_tola')),
           numField(_silver, tr(context, 'z_silver'), _refresh, suffix: tr(context, 'u_tola')),
-          numField(_business, tr(context, 'z_business'), _refresh, suffix: 'Rs'),
-          numField(_receivable, tr(context, 'z_receivable'), _refresh, suffix: 'Rs'),
-          numField(_debts, tr(context, 'z_debts'), _refresh, suffix: 'Rs'),
+          numField(_business, tr(context, 'z_business'), _refresh, suffix: app.currencySymbol),
+          numField(_receivable, tr(context, 'z_receivable'), _refresh, suffix: app.currencySymbol),
+          numField(_debts, tr(context, 'z_debts'), _refresh, suffix: app.currencySymbol),
           sectionTitle(context, tr(context, 'z_prices')),
-          numField(_goldPrice, tr(context, 'z_gold_price'), _refresh, suffix: 'Rs'),
-          numField(_silverPrice, tr(context, 'z_silver_price'), _refresh, suffix: 'Rs'),
+          numField(_goldPrice, tr(context, 'z_gold_price'), _refresh, suffix: app.currencySymbol),
+          numField(_silverPrice, tr(context, 'z_silver_price'), _refresh, suffix: app.currencySymbol),
           Text(tr(context, 'z_nisab_basis')),
           const SizedBox(height: 8),
           SegmentedButton<bool>(
@@ -480,7 +481,7 @@ class _DiscountCalcScreenState extends State<DiscountCalcScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          numField(_price, tr(context, 'original_price'), _refresh, suffix: 'Rs'),
+          numField(_price, tr(context, 'original_price'), _refresh, suffix: app.currencySymbol),
           numField(_d1, tr(context, 'discount_pct'), _refresh, suffix: '%'),
           numField(_d2, tr(context, 'extra_discount_pct'), _refresh, suffix: '%'),
           resultCard(context, [

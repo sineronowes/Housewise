@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'files.dart';
-import 'screens/home.dart';
+import 'shell.dart';
 import 'theme.dart';
 import 'state.dart';
 
@@ -33,7 +33,7 @@ class HomeManagerApp extends StatelessWidget {
           ],
           theme: buildTheme(),
           themeMode: ThemeMode.dark,
-          home: const HomeScreen(),
+          home: const MainShell(),
         );
       },
     );

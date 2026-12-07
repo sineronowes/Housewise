@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'state.dart';
+
 import 'l10n.dart';
 
 final NumberFormat _money = NumberFormat('#,##0.##', 'en');
 final NumberFormat _precise = NumberFormat('#,##0.######', 'en');
 
-String money(double v) => 'Rs ${_money.format(v)}';
+String money(double v) => '${app.currencySymbol} ${_money.format(v)}';
 
 String plainNum(double v) => _money.format(v);
 

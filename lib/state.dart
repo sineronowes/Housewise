@@ -1,16 +1,28 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'currencies.dart';
+
 /// App-wide settings (language) kept in local storage.
 class AppState extends ChangeNotifier {
   String lang = 'en';
   String freq = 'weekly'; // meter reading frequency: weekly, fortnightly, monthly
+  String currency = 'PKR'; // ISO code of the currency shown everywhere
   late SharedPreferences prefs;
 
   Future<void> load() async {
     prefs = await SharedPreferences.getInstance();
     lang = prefs.getString('lang') ?? 'en';
     freq = prefs.getString('freq') ?? 'weekly';
+    currency = prefs.getString('currency') ?? 'PKR';
+  }
+
+  String get currencySymbol => currencyByCode(currency).symbol;
+
+  Future<void> setCurrency(String code) async {
+    currency = code;
+    await prefs.setString('currency', code);
+    notifyListeners();
   }
 
   int get freqDays => freq == 'monthly' ? 30 : (freq == 'fortnightly' ? 14 : 7);
