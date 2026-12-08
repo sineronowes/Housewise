@@ -14,6 +14,8 @@ class Hw {
   static const Color green = Color(0xFF3DDC97);
   static const Color red = Color(0xFFFF6B6B);
   static const Color violet = Color(0xFFA78BFA);
+  static const Color purple = Color(0xFFC08BFF); // bright, shining purple for text
+  static const Color iconWhite = Color(0xFFC3CCDD); // soft 'dark white' for icons
   static const Color text = Color(0xFFE8EDF7);
   static const Color muted = Color(0xFF93A0B8);
   static const Color line = Color(0x44D9B36B);
@@ -75,7 +77,8 @@ ThemeData buildTheme() {
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => TextStyle(
-          fontSize: 12,
+          fontSize: 10.5,
+          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
           color: s.contains(WidgetState.selected) ? Hw.cyan : Hw.muted,
         ),
       ),

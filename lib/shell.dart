@@ -3,10 +3,25 @@ import 'package:flutter/services.dart';
 
 import 'l10n.dart';
 import 'nav3d.dart';
+import 'notify.dart';
+import 'screens/expenses.dart';
 import 'screens/home.dart';
 import 'screens/hubs.dart';
 import 'screens/settings.dart';
+import 'screens/utilities.dart';
 import 'theme.dart';
+
+/// Counts how many pages a tab has open, so the back button can tell
+/// "went back one page" from "the page asked to stay".
+class _Depth extends NavigatorObserver {
+  int depth = 0;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => depth++;
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => depth--;
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => depth--;
+}
 
 /// The app frame: one bottom menu that is always visible, one separate
 /// navigator per tab so every tool opens inside its own tab.
@@ -17,24 +32,45 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
+  static const int _count = 6;
   int _index = 0;
   final List<GlobalKey<NavigatorState>> _keys =
-      List.generate(5, (_) => GlobalKey<NavigatorState>());
+      List.generate(_count, (_) => GlobalKey<NavigatorState>());
+  final List<_Depth> _depth = List.generate(_count, (_) => _Depth());
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
   late final List<Widget> _tabs = [
     _tab(0, HomeScreen(key: _homeKey)),
-    _tab(1, moneyHub()),
-    _tab(2, toolsHub()),
-    _tab(3, vaultsHub()),
-    _tab(4, const SettingsScreen()),
+    _tab(1, const ExpensesScreen()),
+    _tab(2, const UtilitiesScreen()),
+    _tab(3, toolsHub()),
+    _tab(4, vaultsHub()),
+    _tab(5, const SettingsScreen()),
   ];
 
   Widget _tab(int i, Widget root) => Navigator(
         key: _keys[i],
+        observers: [_depth[i]],
         onGenerateRoute: (settings) =>
             MaterialPageRoute<void>(settings: settings, builder: (_) => root),
       );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) Notifier.refresh();
+  }
 
   void _select(int i) {
     if (i == _index) {
@@ -45,23 +81,58 @@ class _MainShellState extends State<MainShell> {
     if (i == 0) _homeKey.currentState?.reload();
   }
 
-  Future<void> _back() async {
-    final nav = _keys[_index].currentState;
-    if (nav != null && await nav.maybePop()) return;
-    if (_index != 0) {
-      setState(() => _index = 0);
-      _homeKey.currentState?.reload();
-    } else {
-      await SystemNavigator.pop();
+  void _goHome() {
+    for (final k in _keys) {
+      k.currentState?.popUntil((r) => r.isFirst);
     }
+    setState(() => _index = 0);
+    _homeKey.currentState?.reload();
   }
 
-  List<(IconData, Color, String)> _dests(BuildContext context) => const [
+  Future<void> _confirmExit() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(ctx, 'exit_title')),
+        content: Text(tr(ctx, 'exit_body')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr(ctx, 'cancel'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr(ctx, 'exit_btn'))),
+        ],
+      ),
+    );
+    if (ok == true) await SystemNavigator.pop();
+  }
+
+  /// Back button: from any other page go to Home; on Home ask before closing.
+  Future<void> _back() async {
+    final nav = _keys[_index].currentState;
+    if (nav != null && nav.canPop()) {
+      final before = _depth[_index].depth;
+      await nav.maybePop();
+      // A page that wants to stay (for example an unsaved drawing) keeps the depth.
+      if (_depth[_index].depth == before) return;
+      _goHome();
+      return;
+    }
+    if (_index != 0) {
+      _goHome();
+      return;
+    }
+    await _confirmExit();
+  }
+
+  List<(IconData, Color, String)> _dests() => const [
         (Icons.home_rounded, Color(0xFFE8B84F), 'nav_home'),
         (Icons.account_balance_wallet_rounded, Color(0xFF2FC98B), 'nav_money'),
+        (Icons.bolt_rounded, Color(0xFF35B6F0), 'nav_utils'),
         (Icons.handyman_rounded, Color(0xFFFF8A3D), 'tools'),
         (Icons.shield_rounded, Color(0xFF8B6BFF), 'nav_vault'),
-        (Icons.settings_rounded, Color(0xFF2EB5E8), 'nav_settings'),
+        (Icons.settings_rounded, Color(0xFF9AA8C4), 'nav_settings'),
       ];
 
   @override
@@ -88,9 +159,10 @@ class _MainShellState extends State<MainShell> {
             selectedIndex: _index,
             onDestinationSelected: _select,
             indicatorColor: Colors.transparent,
-            height: 74,
+            height: 70,
+            labelPadding: EdgeInsets.zero,
             destinations: [
-              for (final d in _dests(context))
+              for (final d in _dests())
                 NavigationDestination(
                   icon: Nav3D(icon: d.$1, color: d.$2, selected: false),
                   selectedIcon: Nav3D(icon: d.$1, color: d.$2, selected: true),

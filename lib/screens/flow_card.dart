@@ -136,17 +136,17 @@ class _FlowChartCardState extends State<FlowChartCard>
     final sum = summarize(_points);
     return GlassCard(
       glow: Hw.cyan,
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.show_chart, color: Hw.cyan),
-              const SizedBox(width: 8),
+              const Icon(Icons.show_chart, color: Hw.cyan, size: 20),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(tr(context, 'cash_flow_title'),
-                    style: hwTitle(size: 17)),
+                    style: hwTitle(size: 14, color: Hw.cyan)),
               ),
               IconButton(
                 tooltip: tr(context, 'export_pdf'),
@@ -160,13 +160,13 @@ class _FlowChartCardState extends State<FlowChartCard>
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 2),
           _rangePills(context),
-          const SizedBox(height: 12),
+          const SizedBox(height: 7),
           _summaryRow(context, sum),
-          const SizedBox(height: 10),
-          _legend(context),
           const SizedBox(height: 6),
+          _legend(context),
+          const SizedBox(height: 2),
           LayoutBuilder(
             builder: (context, c) {
               final width = c.maxWidth;
@@ -180,7 +180,7 @@ class _FlowChartCardState extends State<FlowChartCard>
                   child: AnimatedBuilder(
                     animation: _anim,
                     builder: (context, _) => CustomPaint(
-                      size: Size(width, 250),
+                      size: Size(width, 190),
                       painter: _painter(),
                     ),
                   ),
@@ -189,7 +189,7 @@ class _FlowChartCardState extends State<FlowChartCard>
             },
           ),
           Text(tr(context, 'touch_hint'),
-              style: const TextStyle(color: Hw.muted, fontSize: 11)),
+              style: const TextStyle(color: Hw.muted, fontSize: 10)),
         ],
       ),
     );
@@ -220,7 +220,7 @@ class _FlowChartCardState extends State<FlowChartCard>
                 onTap: () => _setRange(it.$1),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
-                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: it.$1 == _range
                       ? BoxDecoration(
                           borderRadius: BorderRadius.circular(12),
@@ -243,7 +243,7 @@ class _FlowChartCardState extends State<FlowChartCard>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: it.$1 == _range ? const Color(0xFF1B1405) : Hw.muted,
                     ),
@@ -260,7 +260,7 @@ class _FlowChartCardState extends State<FlowChartCard>
     Widget chip(String label, String value, Color c) => Expanded(
           child: Container(
             margin: const EdgeInsetsDirectional.only(end: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
             decoration: BoxDecoration(
               color: c.withAlpha(22),
               borderRadius: BorderRadius.circular(12),
@@ -272,13 +272,12 @@ class _FlowChartCardState extends State<FlowChartCard>
                 Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Hw.muted, fontSize: 10.5)),
-                const SizedBox(height: 2),
+                    style: const TextStyle(color: Hw.purple, fontSize: 10)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(value,
                       style: TextStyle(
-                          color: c, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                          color: c, fontSize: 12.5, fontWeight: FontWeight.w800)),
                 ),
               ],
             ),
@@ -301,7 +300,7 @@ class _FlowChartCardState extends State<FlowChartCard>
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             margin: const EdgeInsetsDirectional.only(end: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
               color: on ? c.withAlpha(36) : Colors.transparent,
               borderRadius: BorderRadius.circular(20),
@@ -319,7 +318,7 @@ class _FlowChartCardState extends State<FlowChartCard>
                 const SizedBox(width: 6),
                 Text(label,
                     style: TextStyle(
-                        fontSize: 12, color: on ? Hw.text : Hw.muted)),
+                        fontSize: 11, color: on ? Hw.text : Hw.muted)),
               ],
             ),
           ),

@@ -28,6 +28,9 @@ if [ -f android/app/build.gradle.kts ]; then
 cat >> android/app/build.gradle.kts <<'KTS'
 
 android {
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+    }
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -40,11 +43,18 @@ android {
         }
     }
 }
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
 KTS
 else
 cat >> android/app/build.gradle <<'GRV'
 
 android {
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+    }
     lint {
         checkReleaseBuilds false
         abortOnError false
@@ -57,6 +67,10 @@ android {
         }
     }
 }
+
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+}
 GRV
 fi
 
@@ -66,6 +80,31 @@ sed -i 's/<application/<application android:allowBackup="false" android:fullBack
 if ! grep -q "android.permission.RECORD_AUDIO" android/app/src/main/AndroidManifest.xml; then
   sed -i '0,/<application/s//<uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
 fi
+
+# Task reminders: notification permissions and the receivers that fire them (also after reboot)
+python3 - <<'PY'
+path = "android/app/src/main/AndroidManifest.xml"
+s = open(path, encoding="utf-8").read()
+perms = ""
+for name in ["POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "VIBRATE"]:
+    if "android.permission." + name not in s:
+        perms += '    <uses-permission android:name="android.permission.%s"/>\n' % name
+if perms:
+    s = s.replace("<application", perms + "    <application", 1)
+if "ScheduledNotificationReceiver" not in s:
+    recv = '''        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+'''
+    s = s.replace("</application>", recv + "    </application>", 1)
+open(path, "w", encoding="utf-8").write(s)
+PY
 
 # Launcher icons (legacy + adaptive)
 cp -r assets_android/res/. android/app/src/main/res/

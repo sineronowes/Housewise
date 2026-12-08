@@ -5,12 +5,10 @@ import '../state.dart';
 import '../theme.dart';
 import 'calculators.dart';
 import 'converters.dart';
-import 'expenses.dart';
 import 'notes.dart';
 import 'organizer.dart';
 import 'passwords.dart';
 import 'receipts.dart';
-import 'utilities.dart';
 import 'warranties.dart';
 
 class HubItem {
@@ -76,7 +74,7 @@ class HubScreen extends StatelessWidget {
                                   offset: const Offset(0, 4)),
                             ],
                           ),
-                          child: Icon(it.icon, color: Colors.white, size: 22),
+                          child: Icon(it.icon, color: Hw.iconWhite, size: 22),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -106,13 +104,6 @@ class HubScreen extends StatelessWidget {
 }
 
 /// Root pages of the Money, Tools and Vaults tabs.
-Widget moneyHub() => HubScreen(titleKey: 'nav_money', items: [
-      HubItem(Icons.account_balance_wallet, Hw.gold, 't_money', 'money_sub',
-          () => const ExpensesScreen()),
-      HubItem(Icons.receipt_long, Hw.cyan, 't_utils', 'utils_sub',
-          () => const UtilitiesScreen()),
-    ]);
-
 Widget toolsHub() => HubScreen(titleKey: 'tools', items: [
       HubItem(Icons.event_available, Hw.gold, 'organizer', 'organizer_sub',
           () => const OrganizerScreen()),

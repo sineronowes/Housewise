@@ -8,6 +8,7 @@ class AppState extends ChangeNotifier {
   String lang = 'en';
   String freq = 'weekly'; // meter reading frequency: weekly, fortnightly, monthly
   String currency = 'PKR'; // ISO code of the currency shown everywhere
+  int reminderMinutes = 480; // time of day for task reminders (minutes after midnight)
   late SharedPreferences prefs;
 
   Future<void> load() async {
@@ -15,6 +16,13 @@ class AppState extends ChangeNotifier {
     lang = prefs.getString('lang') ?? 'en';
     freq = prefs.getString('freq') ?? 'weekly';
     currency = prefs.getString('currency') ?? 'PKR';
+    reminderMinutes = prefs.getInt('reminder_min') ?? 480;
+  }
+
+  Future<void> setReminderMinutes(int m) async {
+    reminderMinutes = m;
+    await prefs.setInt('reminder_min', m);
+    notifyListeners();
   }
 
   String get currencySymbol => currencyByCode(currency).symbol;

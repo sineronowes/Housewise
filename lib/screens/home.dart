@@ -89,14 +89,14 @@ class HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
           children: [
             _header(context),
-            const SizedBox(height: 16),
+            const SizedBox(height: 9),
             _dashboard(context),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             FlowChartCard(reloadTick: _tick),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             PlannerCard(reloadTick: _tick),
           ],
         ),
@@ -109,20 +109,20 @@ class HomeScreenState extends State<HomeScreen> {
       children: [
         Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(13),
             boxShadow: [
               BoxShadow(
                   color: Hw.gold.withAlpha(70),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6)),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4)),
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Image.asset('assets/logo.png', width: 52, height: 52),
+            borderRadius: BorderRadius.circular(13),
+            child: Image.asset('assets/logo.png', width: 44, height: 44),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -132,20 +132,20 @@ class HomeScreenState extends State<HomeScreen> {
                 style: TextStyle(
                   fontFamily: 'Orbitron',
                   fontVariations: const [FontVariation('wght', 800)],
-                  fontSize: 27,
-                  letterSpacing: app.lang == 'en' ? 3 : 0,
+                  fontSize: 22,
+                  letterSpacing: app.lang == 'en' ? 2.2 : 0,
                 ),
               ),
               Text(
-                app.lang == 'en'
-                    ? tr(context, 'tagline').toUpperCase()
-                    : tr(context, 'tagline'),
+                tr(context, 'tagline'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: 'Poppins',
                   fontWeight: FontWeight.w600,
                   color: Hw.cyan,
-                  fontSize: 11.5,
-                  letterSpacing: app.lang == 'en' ? 2.2 : 0,
+                  fontSize: 10.5,
+                  letterSpacing: app.lang == 'en' ? 0.5 : 0,
                 ),
               ),
             ],
@@ -168,32 +168,33 @@ class HomeScreenState extends State<HomeScreen> {
     final readingsDue = _meters.where((m) => m.due).length;
     final shown = _meters.take(3).toList();
     return GlassCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             '${tr(context, 'quick_dashboard')} · ${monthLabel(context, monthKey(DateTime.now()))}',
-            style: hwTitle(size: 16),
+            style: hwTitle(size: 13.5, color: Hw.cyan),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _ring(tr(context, 'income'), money(_income), '', Icons.trending_up,
+              _ring(tr(context, 'income'), money(_income), '', Icons.payments_rounded,
                   Hw.cyan, incomeProgress),
               _ring(tr(context, 'expense'), money(_expense), spentPct,
-                  Icons.trending_down, Hw.amber, expenseProgress),
+                  Icons.shopping_bag_rounded, Hw.amber, expenseProgress),
               _ring(
                   tr(context, 'utility_balance'),
                   money(_unpaid),
                   _unpaid > 0 ? tr(context, 'unpaid_label') : tr(context, 'all_paid'),
-                  Icons.bolt,
+                  Icons.bolt_rounded,
                   const Color(0xFF4FC3F7),
                   utilProgress),
             ],
           ),
           if (_billsDue > 0 || readingsDue > 0 || _warrantySoon > 0) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -213,22 +214,25 @@ class HomeScreenState extends State<HomeScreen> {
             ),
           ],
           if (shown.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const Divider(height: 1),
             const SizedBox(height: 6),
+            const Divider(height: 1),
+            const SizedBox(height: 3),
             for (final m in shown)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
+                padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
                   children: [
                     CircleAvatar(
-                      radius: 16,
+                      radius: 13,
                       backgroundColor: meterColor(m.type),
                       foregroundColor: Colors.white,
-                      child: Icon(utilIcon(m.type), size: 18),
+                      child: Icon(utilIcon(m.type), size: 15, color: Hw.iconWhite),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(m.name, overflow: TextOverflow.ellipsis)),
+                    const SizedBox(width: 9),
+                    Expanded(
+                        child: Text(m.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5, color: Hw.cyan))),
                     TrendText(trend: m.trend, unit: m.unit),
                   ],
                 ),
@@ -243,7 +247,7 @@ class HomeScreenState extends State<HomeScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: c.withAlpha(34),
           borderRadius: BorderRadius.circular(20),
@@ -255,11 +259,11 @@ class HomeScreenState extends State<HomeScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: c, size: 16),
-            const SizedBox(width: 6),
+            Icon(icon, color: c, size: 14),
+            const SizedBox(width: 5),
             Text(text,
                 style: const TextStyle(
-                    color: Hw.text, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    color: Hw.text, fontSize: 11.5, fontWeight: FontWeight.w600)),
           ],
         ),
       ),
@@ -272,36 +276,34 @@ class HomeScreenState extends State<HomeScreen> {
       child: Column(
         children: [
           SizedBox(
-            width: 84,
-            height: 84,
+            width: 64,
+            height: 64,
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: progress),
               duration: const Duration(milliseconds: 900),
               curve: Curves.easeOutCubic,
               builder: (context, v, _) => CustomPaint(
                 painter: _Ring3DPainter(v, color),
-                child: Center(child: Icon(icon, color: Colors.white, size: 28)),
+                child: Center(child: Icon(icon, color: Hw.iconWhite, size: 22)),
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           Text(label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Hw.muted, fontSize: 12)),
-          const SizedBox(height: 2),
+              style: const TextStyle(color: Hw.purple, fontSize: 11, fontWeight: FontWeight.w600)),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(value,
-                style: const TextStyle(
-                    color: Hw.text, fontSize: 15, fontWeight: FontWeight.w700)),
+                style: hwTitle(size: 13, color: Hw.text)),
           ),
           if (sub.isNotEmpty)
             Text(sub,
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Hw.muted, fontSize: 11)),
+                style: const TextStyle(color: Hw.muted, fontSize: 10)),
         ],
       ),
     );
@@ -317,7 +319,7 @@ class _Ring3DPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
-    final stroke = 11.0;
+    final stroke = 9.0;
     final r = size.width / 2 - stroke;
     final rect = Rect.fromCircle(center: c, radius: r);
 

@@ -5,6 +5,7 @@ import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
 import '../state.dart';
+import '../theme.dart';
 import '../util.dart';
 import '../widgets.dart';
 
@@ -76,74 +77,75 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final sortedCats = _catSums.keys.toList()
       ..sort((a, b) => _catSums[b]!.compareTo(_catSums[a]!));
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final balance = _income - _expense;
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 50,
         title: Text(tr(context, 't_money')),
         actions: [
           IconButton(
             tooltip: tr(context, 'budgets'),
-            icon: const Icon(Icons.savings),
+            icon: const Icon(Icons.savings_rounded, color: Hw.purple),
             onPressed: _openBudgets,
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(),
-        icon: const Icon(Icons.add),
-        label: Text(tr(context, 'add')),
+        icon: const Icon(Icons.add, size: 20),
+        label: Text(tr(context, 'add'),
+            style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w700)),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 84),
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               IconButton(
-                icon: const Icon(Icons.chevron_left),
+                visualDensity: VisualDensity.compact,
+                icon: Icon(rtl ? Icons.chevron_right : Icons.chevron_left, color: Hw.cyan),
                 onPressed: () => _shift(-1),
               ),
-              Text(
-                monthLabel(context, monthKey(_month)),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              Text(monthLabel(context, monthKey(_month)),
+                  style: hwTitle(size: 15, color: Hw.cyan)),
               IconButton(
-                icon: const Icon(Icons.chevron_right),
+                visualDensity: VisualDensity.compact,
+                icon: Icon(rtl ? Icons.chevron_left : Icons.chevron_right, color: Hw.cyan),
                 onPressed: () => _shift(1),
               ),
             ],
           ),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  resultRow(context, tr(context, 'income'), money(_income),
-                      color: incomeColor(context)),
-                  resultRow(context, tr(context, 'expense'), money(_expense),
-                      color: expenseColor(context)),
-                  const Divider(),
-                  resultRow(context, tr(context, 'balance'),
-                      money(_income - _expense),
-                      big: true,
-                      color: _income - _expense >= 0
-                          ? incomeColor(context)
-                          : expenseColor(context)),
-                ],
-              ),
+          GlassCard(
+            radius: 16,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            child: Row(
+              children: [
+                _sum(tr(context, 'income'), money(_income), Icons.south_west_rounded,
+                    incomeColor(context)),
+                _vline(),
+                _sum(tr(context, 'expense'), money(_expense), Icons.north_east_rounded,
+                    expenseColor(context)),
+                _vline(),
+                _sum(tr(context, 'balance'), money(balance), Icons.account_balance_wallet_rounded,
+                    balance >= 0 ? Hw.gold : Hw.red),
+              ],
             ),
           ),
           if (sortedCats.isNotEmpty) ...[
-            sectionTitle(context, tr(context, 'by_category')),
-            for (final c in sortedCats) _categoryBar(context, c, cs),
+            _heading(tr(context, 'by_category')),
+            for (final c in sortedCats) _categoryBar(context, c),
           ],
-          sectionTitle(context, tr(context, 'transactions')),
+          _heading(tr(context, 'transactions')),
           if (_rows.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(24),
-              child: Center(child: Text(tr(context, 'no_entries'))),
+              padding: const EdgeInsets.all(20),
+              child: Center(
+                  child: Text(tr(context, 'no_entries'),
+                      style: const TextStyle(color: Hw.purple, fontSize: 13))),
             ),
           for (final r in _rows) _txTile(context, r),
         ],
@@ -151,11 +153,45 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
   }
 
-  Widget _categoryBar(BuildContext context, String cat, ColorScheme cs) {
+  Widget _vline() => Container(width: 1, height: 34, color: Hw.gold.withAlpha(50));
+
+  Widget _sum(String label, String value, IconData icon, Color c) {
+    return Expanded(
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 13, color: c),
+              const SizedBox(width: 3),
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Hw.purple, fontSize: 11, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(value, style: hwTitle(size: 13.5, color: c)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heading(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 12, 4, 5),
+        child: Text(text, style: hwTitle(size: 13.5, color: Hw.gold)),
+      );
+
+  Widget _categoryBar(BuildContext context, String cat) {
     final sum = _catSums[cat]!;
     final limit = _budgets[cat];
     final double value;
-    Color color = cs.primary;
+    Color color = Hw.cyan;
     String trailing = money(sum);
     if (limit != null && limit > 0) {
       final ratio = sum / limit;
@@ -163,31 +199,38 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       if (ratio >= 1) {
         color = expenseColor(context);
       } else if (ratio >= 0.8) {
-        color = Colors.orange.shade800;
+        color = Hw.amber;
       }
       trailing = '${money(sum)} / ${money(limit)}';
     } else {
       value = _expense > 0 ? sum / _expense : 0.0;
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(catIcon(cat), size: 20),
-              const SizedBox(width: 8),
-              Expanded(child: Text(tr(context, cat))),
-              Text(trailing, style: const TextStyle(fontWeight: FontWeight.w600)),
+              Icon(catIcon(cat), size: 16, color: Hw.iconWhite),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(tr(context, cat),
+                    style: const TextStyle(color: Hw.cyan, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ),
+              Text(trailing,
+                  style: const TextStyle(color: Hw.purple, fontSize: 12, fontWeight: FontWeight.w700)),
             ],
           ),
-          const SizedBox(height: 4),
-          LinearProgressIndicator(
-            value: value,
-            color: color,
-            minHeight: 8,
+          const SizedBox(height: 3),
+          ClipRRect(
             borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: value,
+              color: color,
+              backgroundColor: Colors.white.withAlpha(14),
+              minHeight: 5,
+            ),
           ),
         ],
       ),
@@ -200,20 +243,50 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final amount = (r['amount'] as num).toDouble();
     final note = (r['note'] as String?) ?? '';
     final date = prettyDate(context, r['date'] as String);
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ListTile(
-        leading: CircleAvatar(child: Icon(catIcon(cat))),
-        title: Text(tr(context, cat)),
-        subtitle: Text(note.isEmpty ? date : '$date · $note'),
-        trailing: Text(
-          '${isIncome ? '+' : '-'} ${money(amount)}',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: isIncome ? incomeColor(context) : expenseColor(context),
+    final c = isIncome ? incomeColor(context) : expenseColor(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: GestureDetector(
+        onTap: () => _edit(r),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: glassBox(glow: c, radius: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: c.withAlpha(34),
+                  border: Border.all(color: c.withAlpha(110)),
+                ),
+                child: Icon(catIcon(cat), size: 18, color: Hw.iconWhite),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(tr(context, cat),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Hw.cyan, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                    Text(note.isEmpty ? date : '$date · $note',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Hw.purple, fontSize: 11)),
+                  ],
+                ),
+              ),
+              Text(
+                '${isIncome ? '+' : '-'} ${money(amount)}',
+                style: hwTitle(size: 13, color: c),
+              ),
+            ],
           ),
         ),
-        onTap: () => _edit(r),
       ),
     );
   }

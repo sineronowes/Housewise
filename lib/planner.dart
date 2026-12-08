@@ -16,7 +16,9 @@ class Task {
   final int every; // 0 = once
   final String unit; // day | week | month | year
   final String cat;
-  const Task(this.id, this.title, this.details, this.start, this.every, this.unit, this.cat);
+  final String remind; // none | same | before | both
+  const Task(this.id, this.title, this.details, this.start, this.every, this.unit, this.cat,
+      [this.remind = 'none']);
 
   factory Task.fromRow(DbRow r) => Task(
         (r['id'] as num).toInt(),
@@ -26,6 +28,7 @@ class Task {
         ((r['every'] as num?) ?? 0).toInt(),
         (r['unit'] as String?) ?? 'month',
         (r['cat'] as String?) ?? 'home',
+        (r['remind'] as String?) ?? 'none',
       );
 
   /// Step between occurrences in months (month/year units), or 0 for day/week.
@@ -261,6 +264,7 @@ Future<List<CalEvent>> loadEvents(DateTime from, DateTime to,
   out.sort((a, b) {
     final c = a.date.compareTo(b.date);
     if (c != 0) return c;
+    if (a.done != b.done) return a.done ? 1 : -1; // finished items sink to the bottom
     return a.kind.index.compareTo(b.kind.index);
   });
   return out;

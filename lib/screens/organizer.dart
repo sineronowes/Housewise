@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../db.dart';
 import '../l10n.dart';
+import '../notify.dart';
 import '../planner.dart';
 import '../state.dart';
 import '../task_templates.dart';
@@ -145,7 +146,166 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
   }
 }
 
-/// Pick any number of ready-made tasks and add them in one go.
+const List<String> _repeatKeys = [
+  'once', 'weekly', 'biweekly', 'monthly', 'm3', 'm6', 'yearly', 'y2', 'custom'
+];
+
+/// Chips to choose how often a task repeats (weekly, monthly, yearly or custom).
+class RepeatPicker extends StatefulWidget {
+  final int every;
+  final String unit;
+  final void Function(int every, String unit) onChanged;
+  const RepeatPicker({
+    super.key,
+    required this.every,
+    required this.unit,
+    required this.onChanged,
+  });
+
+  @override
+  State<RepeatPicker> createState() => _RepeatPickerState();
+}
+
+class _RepeatPickerState extends State<RepeatPicker> {
+  late String _preset = repeatPreset(widget.every, widget.unit);
+  late String _unit = widget.unit;
+  late final TextEditingController _n = TextEditingController(
+      text: widget.every > 0 ? '${widget.every}' : '1');
+
+  @override
+  void dispose() {
+    _n.dispose();
+    super.dispose();
+  }
+
+  void _emit() {
+    if (_preset == 'custom') {
+      final n = (int.tryParse(_n.text.trim()) ?? 1).clamp(1, 999);
+      widget.onChanged(n, _unit);
+    } else {
+      final r = presetRule(_preset);
+      widget.onChanged(r.$1, r.$2);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 0,
+          children: [
+            for (final k in _repeatKeys)
+              ChoiceChip(
+                visualDensity: VisualDensity.compact,
+                label: Text(tr(context, 'rep_$k'), style: const TextStyle(fontSize: 12.5)),
+                selected: _preset == k,
+                onSelected: (_) {
+                  setState(() => _preset = k);
+                  _emit();
+                },
+              ),
+          ],
+        ),
+        if (_preset == 'custom') ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text(tr(context, 'every_n')),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 60,
+                child: TextField(
+                  controller: _n,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  decoration: const InputDecoration(isDense: true),
+                  onChanged: (_) => _emit(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final u in const ['day', 'week', 'month', 'year'])
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(tr(context, 'unit_$u'),
+                            style: const TextStyle(fontSize: 12)),
+                        selected: _unit == u,
+                        onSelected: (_) {
+                          setState(() => _unit = u);
+                          _emit();
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Small dialog around [RepeatPicker]; returns the chosen rule or null.
+Future<(int, String)?> pickRepeat(BuildContext context, int every, String unit) {
+  var e = every;
+  var u = unit;
+  return showDialog<(int, String)>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr(ctx, 'repeats')),
+      content: SingleChildScrollView(
+        child: RepeatPicker(
+          every: every,
+          unit: unit,
+          onChanged: (a, b) {
+            e = a;
+            u = b;
+          },
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr(ctx, 'cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, (e, u)), child: Text(tr(ctx, 'save'))),
+      ],
+    ),
+  );
+}
+
+/// Choose when to be reminded: never, a day before, on the day, or both.
+class ReminderPicker extends StatelessWidget {
+  final String value;
+  final ValueChanged<String> onChanged;
+  const ReminderPicker({super.key, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      children: [
+        for (final k in const ['none', 'before', 'same', 'both'])
+          ChoiceChip(
+            visualDensity: VisualDensity.compact,
+            avatar: Icon(
+              k == 'none' ? Icons.notifications_off : Icons.notifications_active,
+              size: 15,
+            ),
+            label: Text(tr(context, 'rem_$k'), style: const TextStyle(fontSize: 12.5)),
+            selected: value == k,
+            onSelected: (_) => onChanged(k),
+          ),
+      ],
+    );
+  }
+}
+
+/// Pick any number of ready-made tasks, set how often each repeats, and add them in one go.
 class CommonTasksScreen extends StatefulWidget {
   const CommonTasksScreen({super.key});
 
@@ -155,6 +315,7 @@ class CommonTasksScreen extends StatefulWidget {
 
 class _CommonTasksScreenState extends State<CommonTasksScreen> {
   final Set<int> _picked = {};
+  final Map<int, (int, String)> _rule = {};
   Set<String> _have = {};
   String _q = '';
 
@@ -170,27 +331,80 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
     setState(() => _have = {for (final x in t) x.title.toLowerCase()});
   }
 
+  (int, String) _ruleOf(int i) =>
+      _rule[i] ?? (taskTemplates[i].every, taskTemplates[i].unit);
+
+  Future<void> _changeRepeat(int i) async {
+    final cur = _ruleOf(i);
+    final r = await pickRepeat(context, cur.$1, cur.$2);
+    if (r != null && mounted) {
+      setState(() {
+        _rule[i] = r;
+        _picked.add(i);
+      });
+    }
+  }
+
   Future<void> _add() async {
     final msg = tr(context, 'tasks_added');
-    final d = await showDatePicker(
+    var date = dateOnly(DateTime.now());
+    var remind = 'same';
+    final go = await showDialog<bool>(
       context: context,
-      helpText: tr(context, 'starts_on'),
-      initialDate: DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text('${tr(ctx, 'add_selected')} (${_picked.length})'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: const Icon(Icons.event),
+                  title: Text('${tr(ctx, 'starts_on')}: ${prettyDate(ctx, isoDate(date))}'),
+                  onTap: () async {
+                    final d = await showDatePicker(
+                      context: ctx,
+                      initialDate: date,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2100),
+                    );
+                    if (d != null) setD(() => date = dateOnly(d));
+                  },
+                ),
+                const SizedBox(height: 8),
+                Text(tr(ctx, 'remind_me'), style: hwTitle(size: 13.5, color: Hw.gold)),
+                const SizedBox(height: 6),
+                ReminderPicker(value: remind, onChanged: (v) => setD(() => remind = v)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false), child: Text(tr(ctx, 'cancel'))),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true), child: Text(tr(ctx, 'add'))),
+          ],
+        ),
+      ),
     );
-    if (d == null) return;
+    if (go != true) return;
     for (final i in _picked) {
       final t = taskTemplates[i];
+      final r = _ruleOf(i);
       await Db.saveTask({
         'title': t.title,
         'details': t.detail,
-        'start': isoDate(d),
-        'every': t.every,
-        'unit': t.unit,
+        'start': isoDate(date),
+        'every': r.$1,
+        'unit': r.$2,
         'cat': t.cat,
+        'remind': remind,
       });
     }
+    if (remind != 'none') await Notifier.ensurePermission();
+    Notifier.refresh();
     if (!mounted) return;
     toast(context, msg);
     Navigator.of(context).pop();
@@ -217,7 +431,7 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
             child: TextField(
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
@@ -227,11 +441,19 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
               onChanged: (v) => setState(() => _q = v.trim()),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(tr(context, 'tap_repeat_hint'),
+                  style: const TextStyle(color: Hw.purple, fontSize: 11.5)),
+            ),
+          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.only(bottom: 16),
               children: [
-                for (final g in groups) ...[
+                for (final g in groups)
                   Builder(builder: (context) {
                     final idx = [
                       for (var i = 0; i < taskTemplates.length; i++)
@@ -246,15 +468,14 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 12, 18, 2),
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
                           child: Text(tr(context, g.$2),
-                              style: hwTitle(size: 15, color: Hw.gold)),
+                              style: hwTitle(size: 14, color: Hw.gold)),
                         ),
                         for (final i in idx) _row(context, i),
                       ],
                     );
                   }),
-                ],
               ],
             ),
           ),
@@ -266,27 +487,75 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
   Widget _row(BuildContext context, int i) {
     final t = taskTemplates[i];
     final have = _have.contains(t.title.toLowerCase());
-    return CheckboxListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      controlAffinity: ListTileControlAffinity.leading,
-      value: have ? true : _picked.contains(i),
-      onChanged: have
+    final r = _ruleOf(i);
+    final on = have ? true : _picked.contains(i);
+    return InkWell(
+      onTap: have
           ? null
-          : (v) => setState(() {
-                if (v == true) {
-                  _picked.add(i);
-                } else {
+          : () => setState(() {
+                if (on) {
                   _picked.remove(i);
+                } else {
+                  _picked.add(i);
                 }
               }),
-      title: Text(t.title, style: const TextStyle(fontSize: 14, height: 1.2)),
-      subtitle: Text(
-        '${repeatText(context, t.every, t.unit)}${have ? '  ·  ${tr(context, 'already_added')}' : ''}\n${t.detail}',
-        maxLines: 3,
-        style: const TextStyle(color: Hw.muted, fontSize: 11.5, height: 1.25),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 10, 2),
+        child: Row(
+          children: [
+            Checkbox(
+              value: on,
+              visualDensity: VisualDensity.compact,
+              onChanged: have
+                  ? null
+                  : (v) => setState(() {
+                        if (v == true) {
+                          _picked.add(i);
+                        } else {
+                          _picked.remove(i);
+                        }
+                      }),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t.title,
+                      style: const TextStyle(fontSize: 13.5, height: 1.2, color: Hw.text)),
+                  Text(t.detail,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Hw.muted, fontSize: 11, height: 1.2)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            if (have)
+              Text(tr(context, 'already_added'),
+                  style: const TextStyle(color: Hw.green, fontSize: 11.5))
+            else
+              GestureDetector(
+                onTap: () => _changeRepeat(i),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Hw.cyan.withAlpha(24),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Hw.cyan.withAlpha(120)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(repeatText(context, r.$1, r.$2),
+                          style: const TextStyle(color: Hw.cyan, fontSize: 11.5)),
+                      const Icon(Icons.arrow_drop_down, color: Hw.cyan, size: 16),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-      secondary: Icon(taskIcon(t.cat), color: kindColor(EventKind.task), size: 22),
     );
   }
 }
@@ -304,16 +573,12 @@ class TaskEditScreen extends StatefulWidget {
 class _TaskEditScreenState extends State<TaskEditScreen> {
   final _title = TextEditingController();
   final _details = TextEditingController();
-  final _n = TextEditingController(text: '1');
   DateTime _start = dateOnly(DateTime.now());
-  String _preset = 'monthly';
+  int _every = 1;
   String _unit = 'month';
   String _cat = 'home';
+  String _remind = 'same';
   String? _error;
-
-  static const _presets = [
-    'once', 'weekly', 'biweekly', 'monthly', 'm3', 'm6', 'yearly', 'y2', 'custom'
-  ];
 
   @override
   void initState() {
@@ -325,11 +590,9 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
       _details.text = t.details;
       _start = t.start;
       _cat = t.cat;
-      _preset = repeatPreset(t.every, t.unit);
-      if (_preset == 'custom') {
-        _n.text = '${t.every}';
-        _unit = t.unit;
-      }
+      _every = t.every;
+      _unit = t.unit;
+      _remind = t.remind;
     }
   }
 
@@ -337,7 +600,6 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
   void dispose() {
     _title.dispose();
     _details.dispose();
-    _n.dispose();
     super.dispose();
   }
 
@@ -356,25 +618,18 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
       setState(() => _error = tr(context, 'need_title'));
       return;
     }
-    int every;
-    String unit;
-    if (_preset == 'custom') {
-      every = (int.tryParse(_n.text.trim()) ?? 1).clamp(1, 999);
-      unit = _unit;
-    } else {
-      final r = presetRule(_preset);
-      every = r.$1;
-      unit = r.$2;
-    }
     await Db.saveTask({
       'id': widget.task?.id,
       'title': _title.text.trim(),
       'details': _details.text.trim(),
       'start': isoDate(_start),
-      'every': every,
-      'unit': unit,
+      'every': _every,
+      'unit': _unit,
       'cat': _cat,
+      'remind': _remind,
     });
+    if (_remind != 'none') await Notifier.ensurePermission();
+    Notifier.refresh();
     if (!mounted) return;
     Navigator.of(context).pop();
   }
@@ -386,6 +641,7 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
         context, tr(context, 'delete'), tr(context, 'delete_confirm'));
     if (!ok) return;
     await Db.deleteTask(t.id);
+    Notifier.refresh();
     if (!mounted) return;
     Navigator.of(context).pop();
   }
@@ -431,55 +687,20 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
             onTap: _pickDate,
           ),
           const SizedBox(height: 4),
-          Text(tr(context, 'repeats'), style: hwTitle(size: 14, color: Hw.gold)),
+          Text(tr(context, 'repeats'), style: hwTitle(size: 14, color: Hw.cyan)),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 0,
-            children: [
-              for (final p in _presets)
-                ChoiceChip(
-                  visualDensity: VisualDensity.compact,
-                  label: Text(tr(context, 'rep_$p'), style: const TextStyle(fontSize: 12.5)),
-                  selected: _preset == p,
-                  onSelected: (_) => setState(() => _preset = p),
-                ),
-            ],
+          RepeatPicker(
+            every: _every,
+            unit: _unit,
+            onChanged: (e, u) {
+              _every = e;
+              _unit = u;
+            },
           ),
-          if (_preset == 'custom') ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Text(tr(context, 'every_n')),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 70,
-                  child: TextField(
-                    controller: _n,
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(isDense: true),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    children: [
-                      for (final u in const ['day', 'week', 'month', 'year'])
-                        ChoiceChip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(tr(context, 'unit_$u'),
-                              style: const TextStyle(fontSize: 12)),
-                          selected: _unit == u,
-                          onSelected: (_) => setState(() => _unit = u),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
+          const SizedBox(height: 14),
+          Text(tr(context, 'remind_me'), style: hwTitle(size: 14, color: Hw.purple)),
+          const SizedBox(height: 6),
+          ReminderPicker(value: _remind, onChanged: (v) => setState(() => _remind = v)),
           const SizedBox(height: 14),
           Wrap(
             spacing: 8,
@@ -488,10 +709,10 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
                 GestureDetector(
                   onTap: () => setState(() => _cat = c),
                   child: CircleAvatar(
-                    radius: 19,
+                    radius: 18,
                     backgroundColor: _cat == c ? Hw.gold : const Color(0xFF16243D),
                     foregroundColor: _cat == c ? const Color(0xFF1B1405) : Hw.muted,
-                    child: Icon(taskIcon(c), size: 20),
+                    child: Icon(taskIcon(c), size: 19),
                   ),
                 ),
             ],

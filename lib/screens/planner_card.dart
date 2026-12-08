@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../db.dart';
 import '../l10n.dart';
+import '../notify.dart';
 import '../planner.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -116,6 +117,7 @@ class _PlannerCardState extends State<PlannerCard> {
 
   Future<void> _tick(CalEvent e, bool v) async {
     await Db.setTaskDone(e.taskId!, isoDate(e.date), v);
+    Notifier.refresh();
     _load();
   }
 
@@ -148,7 +150,7 @@ class _PlannerCardState extends State<PlannerCard> {
     ];
     return GlassCard(
       glow: Hw.gold,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -156,7 +158,7 @@ class _PlannerCardState extends State<PlannerCard> {
             children: [
               const Icon(Icons.event_note, color: Hw.gold),
               const SizedBox(width: 8),
-              Expanded(child: Text(tr(context, 'planner'), style: hwTitle(size: 17))),
+              Expanded(child: Text(tr(context, 'planner'), style: hwTitle(size: 14, color: Hw.purple))),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: tr(context, 'organizer'),
@@ -171,11 +173,11 @@ class _PlannerCardState extends State<PlannerCard> {
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           _pills(context),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           _nav(context),
-          const SizedBox(height: 6),
+          const SizedBox(height: 2),
           if (overdue.isNotEmpty) ...[
             _sectionHeader(context, tr(context, 'overdue'), Hw.red),
             for (final e in overdue) _tile(context, e, showDate: true),
@@ -197,7 +199,7 @@ class _PlannerCardState extends State<PlannerCard> {
           onTap: () => _setView(v),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(vertical: 7),
+            padding: const EdgeInsets.symmetric(vertical: 5),
             decoration: on
                 ? BoxDecoration(
                     borderRadius: BorderRadius.circular(11),

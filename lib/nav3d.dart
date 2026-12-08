@@ -17,8 +17,8 @@ class Nav3D extends StatelessWidget {
       curve: Curves.easeOutBack,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
-        width: 42,
-        height: 38,
+        width: 38,
+        height: 34,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(13),
           gradient: LinearGradient(
@@ -59,7 +59,7 @@ class Nav3D extends StatelessWidget {
             ),
             Icon(
               icon,
-              size: 23,
+              size: 21,
               color: Colors.white,
               shadows: const [Shadow(color: Colors.black54, blurRadius: 4, offset: Offset(0, 2))],
             ),

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../files.dart';
 import '../l10n.dart';
 import '../theme.dart';
+import '../util.dart';
 
 const Color padBg = Color(0xFF050912);
 const List<Color> padColors = [
@@ -136,8 +137,25 @@ class _PenPadScreenState extends State<PenPadScreen> {
     nav.pop(PenResult('notes/$name', _title.text.trim()));
   }
 
+  Future<void> _askLeave() async {
+    final nav = Navigator.of(context);
+    final ok = await confirm(
+        context, tr(context, 'discard_title'), tr(context, 'discard_body'));
+    if (ok) nav.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _strokes.isEmpty,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _askLeave();
+      },
+      child: _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     return Scaffold(
       backgroundColor: Hw.bg,
       body: SafeArea(

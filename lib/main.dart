@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'files.dart';
+import 'notify.dart';
 import 'shell.dart';
 import 'theme.dart';
 import 'state.dart';
@@ -11,6 +12,7 @@ Future<void> main() async {
   await app.load();
   await initFiles();
   runApp(const HomeManagerApp());
+  Notifier.refresh();
 }
 
 class HomeManagerApp extends StatelessWidget {

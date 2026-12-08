@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../db.dart';
 import '../l10n.dart';
+import '../notify.dart';
 import '../state.dart';
 import '../util.dart';
 import '../currencies.dart';
@@ -57,6 +58,27 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const CurrencyScreen()),
               ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.alarm),
+              title: Text(tr(context, 'reminder_time')),
+              subtitle: Text(
+                  '${(app.reminderMinutes ~/ 60).toString().padLeft(2, '0')}:${(app.reminderMinutes % 60).toString().padLeft(2, '0')}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final t = await showTimePicker(
+                  context: context,
+                  initialTime: TimeOfDay(
+                      hour: app.reminderMinutes ~/ 60,
+                      minute: app.reminderMinutes % 60),
+                );
+                if (t == null) return;
+                await app.setReminderMinutes(t.hour * 60 + t.minute);
+                Notifier.refresh();
+              },
             ),
           ),
           const SizedBox(height: 16),

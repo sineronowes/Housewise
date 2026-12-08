@@ -23,6 +23,8 @@ dependencies:
   cross_file: any
   pdf: ^3.11.3
   record: ^6.0.0
+  flutter_local_notifications: ^21.0.0
+  timezone: any
   audioplayers: ^6.1.0
 
 dev_dependencies:

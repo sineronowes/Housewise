@@ -19,7 +19,7 @@ class Db {
     final path = p.join(await getDatabasesPath(), 'housewise.db');
     final opened = await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE transactions('
             'id INTEGER PRIMARY KEY AUTOINCREMENT,'
@@ -44,12 +44,14 @@ class Db {
         await _createV3(d);
         await _addNoteMedia(d);
         await _createV5(d);
+        await _addTaskRemind(d);
       },
       onUpgrade: (d, oldV, newV) async {
         if (oldV < 2) await _createV2(d);
         if (oldV < 3) await _createV3(d);
         if (oldV < 4) await _addNoteMedia(d);
         if (oldV < 5) await _createV5(d);
+        if (oldV < 6) await _addTaskRemind(d);
       },
     );
     _db = opened;
@@ -71,6 +73,12 @@ class Db {
         'PRIMARY KEY(task_id, date))');
     try {
       await d.execute('ALTER TABLE receipts ADD COLUMN remind TEXT');
+    } catch (_) {}
+  }
+
+  static Future<void> _addTaskRemind(Database d) async {
+    try {
+      await d.execute("ALTER TABLE tasks ADD COLUMN remind TEXT DEFAULT 'same'");
     } catch (_) {}
   }
 
