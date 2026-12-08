@@ -19,7 +19,7 @@ class Db {
     final path = p.join(await getDatabasesPath(), 'housewise.db');
     final opened = await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE transactions('
             'id INTEGER PRIMARY KEY AUTOINCREMENT,'
@@ -45,6 +45,7 @@ class Db {
         await _addNoteMedia(d);
         await _createV5(d);
         await _addTaskRemind(d);
+        await _createV7(d);
       },
       onUpgrade: (d, oldV, newV) async {
         if (oldV < 2) await _createV2(d);
@@ -52,6 +53,7 @@ class Db {
         if (oldV < 4) await _addNoteMedia(d);
         if (oldV < 5) await _createV5(d);
         if (oldV < 6) await _addTaskRemind(d);
+        if (oldV < 7) await _createV7(d);
       },
     );
     _db = opened;
@@ -74,6 +76,29 @@ class Db {
     try {
       await d.execute('ALTER TABLE receipts ADD COLUMN remind TEXT');
     } catch (_) {}
+  }
+
+  static Future<void> _createV7(Database d) async {
+    await d.execute('CREATE TABLE IF NOT EXISTS period_log('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+        'start TEXT NOT NULL)');
+  }
+
+  /// Period start dates, oldest first.
+  static Future<List<DbRow>> periods() async {
+    final d = await db;
+    return d.query('period_log', orderBy: 'start ASC');
+  }
+
+  static Future<void> addPeriod(String iso) async {
+    final d = await db;
+    final have = await d.query('period_log', where: 'start = ?', whereArgs: [iso]);
+    if (have.isEmpty) await d.insert('period_log', {'start': iso});
+  }
+
+  static Future<void> deletePeriod(int id) async {
+    final d = await db;
+    await d.delete('period_log', where: 'id = ?', whereArgs: [id]);
   }
 
   static Future<void> _addTaskRemind(Database d) async {
@@ -463,6 +488,7 @@ class Db {
   static const List<String> backupTables = [
     'transactions',
     'budgets',
+    'period_log',
     'bills',
     'meters',
     'meter_readings',
@@ -509,6 +535,7 @@ class Db {
     await d.delete('warranties');
     await d.delete('tasks');
     await d.delete('task_done');
+    await d.delete('period_log');
     for (final f in ['receipts', 'warranties', 'notes']) {
       try {
         final dir = Directory(p.join(docsPath, f));

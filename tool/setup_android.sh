@@ -86,7 +86,7 @@ python3 - <<'PY'
 path = "android/app/src/main/AndroidManifest.xml"
 s = open(path, encoding="utf-8").read()
 perms = ""
-for name in ["POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "VIBRATE"]:
+for name in ["POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "VIBRATE", "CAMERA"]:
     if "android.permission." + name not in s:
         perms += '    <uses-permission android:name="android.permission.%s"/>\n' % name
 if perms:
