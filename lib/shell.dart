@@ -11,18 +11,6 @@ import 'screens/settings.dart';
 import 'screens/utilities.dart';
 import 'theme.dart';
 
-/// Counts how many pages a tab has open, so the back button can tell
-/// "went back one page" from "the page asked to stay".
-class _Depth extends NavigatorObserver {
-  int depth = 0;
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => depth++;
-  @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => depth--;
-  @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => depth--;
-}
-
 /// The app frame: one bottom menu that is always visible, one separate
 /// navigator per tab so every tool opens inside its own tab.
 class MainShell extends StatefulWidget {
@@ -37,7 +25,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
   final List<GlobalKey<NavigatorState>> _keys =
       List.generate(_count, (_) => GlobalKey<NavigatorState>());
-  final List<_Depth> _depth = List.generate(_count, (_) => _Depth());
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
   late final List<Widget> _tabs = [
     _tab(0, HomeScreen(key: _homeKey)),
@@ -50,7 +37,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   Widget _tab(int i, Widget root) => Navigator(
         key: _keys[i],
-        observers: [_depth[i]],
         onGenerateRoute: (settings) =>
             MaterialPageRoute<void>(settings: settings, builder: (_) => root),
       );
@@ -108,15 +94,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (ok == true) await SystemNavigator.pop();
   }
 
-  /// Back button: from any other page go to Home; on Home ask before closing.
+  /// Back button: go back one page inside the tab; from a tab's first page
+  /// go Home; on Home ask before closing.
   Future<void> _back() async {
     final nav = _keys[_index].currentState;
     if (nav != null && nav.canPop()) {
-      final before = _depth[_index].depth;
       await nav.maybePop();
-      // A page that wants to stay (for example an unsaved drawing) keeps the depth.
-      if (_depth[_index].depth == before) return;
-      _goHome();
       return;
     }
     if (_index != 0) {

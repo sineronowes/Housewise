@@ -1,9 +1,8 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:cross_file/cross_file.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../backup.dart';
+import '../deliver.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import '../util.dart';
@@ -31,14 +30,14 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _backup() => _run(() async {
         final path = await createBackup();
-        await SharePlus.instance.share(
-            ShareParams(files: [XFile(path)], subject: 'Housewise backup'));
+        if (!mounted) return;
+        await deliverFiles(context, [path], 'Housewise backup');
       });
 
   Future<void> _csv() => _run(() async {
         final paths = await exportCsvFiles();
-        await SharePlus.instance.share(ShareParams(
-            files: [for (final p in paths) XFile(p)], subject: 'Housewise export'));
+        if (!mounted) return;
+        await deliverFiles(context, paths, 'Housewise export');
       });
 
   Future<void> _restore() async {

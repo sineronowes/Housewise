@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../db.dart';
@@ -78,6 +79,27 @@ class SettingsScreen extends StatelessWidget {
                 if (t == null) return;
                 await app.setReminderMinutes(t.hour * 60 + t.minute);
                 Notifier.refresh();
+              },
+            ),
+          ),
+          const SizedBox(height: 4),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.folder_open),
+              title: Text(tr(context, 'save_folder')),
+              subtitle: Text(app.saveDir.isEmpty ? tr(context, 'save_folder_ask') : app.saveDir),
+              trailing: app.saveDir.isEmpty
+                  ? const Icon(Icons.chevron_right)
+                  : IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: tr(context, 'save_folder_reset'),
+                      onPressed: () => app.setSaveDir(''),
+                    ),
+              onTap: () async {
+                // ignore: deprecated_member_use
+                final dir = await FilePicker.getDirectoryPath();
+                if (dir == null || dir.isEmpty) return;
+                await app.setSaveDir(dir);
               },
             ),
           ),

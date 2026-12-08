@@ -1,6 +1,5 @@
 import 'dart:io';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
+import 'dart:math' as math;
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -39,18 +38,6 @@ String _num(double v) {
   return neg ? '-$out' : out;
 }
 
-/// Draws the chart in high resolution and returns a PNG.
-Future<Uint8List> renderChartPng(FlowChartPainter painter, ui.Size size, {double scale = 3}) async {
-  final recorder = ui.PictureRecorder();
-  final canvas = ui.Canvas(recorder);
-  canvas.scale(scale, scale);
-  painter.paint(canvas, size);
-  final picture = recorder.endRecording();
-  final image = await picture.toImage((size.width * scale).round(), (size.height * scale).round());
-  final data = await image.toByteData(format: ui.ImageByteFormat.png);
-  return data!.buffer.asUint8List();
-}
-
 /// Builds a dark, print-ready A4 report of the chart and its numbers. Returns the file path.
 Future<String> exportFlowPdf({
   required FlowRange range,
@@ -58,32 +45,16 @@ Future<String> exportFlowPdf({
   required String currencyCode,
 }) async {
   final monthly = flowMonthly(range);
-  final labels = <String>[];
-  final titles = <String>[];
-  for (var i = 0; i < points.length; i++) {
-    final d = points[i].start;
-    titles.add(monthly ? _monthText(d) : _dayText(d));
-    if (monthly) {
-      labels.add(_en[d.month - 1]);
-    } else {
-      labels.add(range == FlowRange.month && i % 5 != 0 ? '' : '${d.day} ${_en[d.month - 1]}');
-    }
-  }
+  // Only periods that have entries are drawn and listed.
+  final shown = points.where((p) => p.income != 0 || p.expense != 0).toList();
+  final titles = <String>[
+    for (final p in shown) monthly ? _monthText(p.start) : _dayText(p.start),
+  ];
+  final labels = <String>[
+    for (final p in shown)
+      monthly ? _en[p.start.month - 1] : '${p.start.day} ${_en[p.start.month - 1]}',
+  ];
   String fmt(double v) => '$currencyCode ${_num(v)}';
-  const size = ui.Size(720, 340);
-  final png = await renderChartPng(
-    FlowChartPainter(
-      points: points,
-      labels: labels,
-      titles: titles,
-      fmt: fmt,
-      incomeName: 'Income',
-      expenseName: 'Expense',
-      netName: 'Net',
-      showNet: true,
-    ),
-    size,
-  );
   final sum = summarize(points);
 
   const bg = PdfColor.fromInt(0xFF070D1A);
@@ -132,13 +103,13 @@ Future<String> exportFlowPdf({
       );
 
   final now = DateTime.now();
+  final doc = pw.Document(title: 'Housewise cash flow', author: 'Housewise');
   final first = points.first.start;
   final last = points.last.start;
   final period = monthly
       ? '${_monthText(first)} - ${_monthText(last)}'
       : '${_dayText(first)} - ${_dayText(last)}';
 
-  final doc = pw.Document(title: 'Housewise cash flow', author: 'Housewise');
   doc.addPage(
     pw.MultiPage(
       pageTheme: pw.PageTheme(
@@ -183,7 +154,20 @@ Future<String> exportFlowPdf({
             border: pw.Border.all(color: line, width: 0.8),
             borderRadius: pw.BorderRadius.all(pw.Radius.circular(10)),
           ),
-          child: pw.Image(pw.MemoryImage(png), fit: pw.BoxFit.contain),
+          child: shown.isEmpty
+              ? pw.SizedBox(
+                  height: 60,
+                  child: pw.Center(
+                      child: pw.Text('No entries in this period',
+                          style: const pw.TextStyle(color: muted, fontSize: 10))))
+              : pw.SizedBox(
+                  height: 250,
+                  child: pw.CustomPaint(
+                    size: const PdfPoint(500, 250),
+                    painter: (canvas, size) => _drawChart(
+                      canvas, size, PdfFont.helvetica(doc.document), shown, labels),
+                  ),
+                ),
         ),
         pw.SizedBox(height: 14),
         pw.Text('Details',
@@ -204,12 +188,12 @@ Future<String> exportFlowPdf({
               cell('Expenses', head: true),
               cell('Net', head: true),
             ]),
-            for (var i = 0; i < points.length; i++)
+            for (var i = 0; i < shown.length; i++)
               pw.TableRow(children: [
                 cell(titles[i], align: pw.TextAlign.left),
-                cell(_num(points[i].income), c: cyan),
-                cell(_num(points[i].expense), c: amber),
-                cell(_num(points[i].net), c: points[i].net >= 0 ? green : const PdfColor.fromInt(0xFFFF6B6B)),
+                cell(_num(shown[i].income), c: cyan),
+                cell(_num(shown[i].expense), c: amber),
+                cell(_num(shown[i].net), c: shown[i].net >= 0 ? green : const PdfColor.fromInt(0xFFFF6B6B)),
               ]),
           ],
         ),
@@ -223,4 +207,102 @@ Future<String> exportFlowPdf({
   final file = File(p.join(tmp.path, name));
   await file.writeAsBytes(bytes, flush: true);
   return file.path;
+}
+
+/// Vector chart: income and expense bars for each period that has entries,
+/// with the net as a line. Drawn straight into the PDF, so it stays sharp.
+void _drawChart(PdfGraphics c, PdfPoint size, PdfFont font, List<FlowPoint> pts, List<String> labels) {
+  const cyan = PdfColor.fromInt(0xFF35D0F0);
+  const amber = PdfColor.fromInt(0xFFF0A24B);
+  const green = PdfColor.fromInt(0xFF3DDC97);
+  const muted = PdfColor.fromInt(0xFF93A0B8);
+  const grid = PdfColor.fromInt(0xFF22304A);
+
+  const left = 44.0, right = 8.0, bottom = 22.0, top = 8.0;
+  final w = size.x - left - right;
+  final h = size.y - bottom - top;
+  var hi = 0.0, lo = 0.0;
+  for (final p in pts) {
+    hi = math.max(hi, math.max(p.income, math.max(p.expense, p.net)));
+    lo = math.min(lo, p.net);
+  }
+  if (hi <= 0 && lo >= 0) hi = 1;
+  final step = niceStep((hi - lo) / 4);
+  final top0 = (hi / step).ceil() * step;
+  final bot0 = (lo / step).floor() * step;
+  final span = top0 - bot0 == 0 ? 1.0 : top0 - bot0;
+  double yOf(double v) => bottom + (v - bot0) / span * h;
+
+  // grid and y labels
+  c.setLineWidth(0.4);
+  for (var v = bot0; v <= top0 + step / 2; v += step) {
+    final y = yOf(v);
+    c.setStrokeColor(grid);
+    c.drawLine(left, y, left + w, y);
+    c.strokePath();
+    final t = compactNum(v);
+    c.setFillColor(muted);
+    c.drawString(font, 7, t, left - 4 - t.length * 3.6, y - 2.5);
+  }
+
+  final n = pts.length;
+  final slot = w / n;
+  final barW = math.min(slot * 0.36, 16.0);
+  final zero = yOf(0);
+  final every = (n / 12).ceil();
+  final xs = <double>[];
+  for (var i = 0; i < n; i++) {
+    final cx = left + slot * (i + 0.5);
+    xs.add(cx);
+    final p = pts[i];
+    if (p.income > 0) {
+      c.setFillColor(cyan);
+      c.drawRect(cx - barW - 0.5, zero, barW, yOf(p.income) - zero);
+      c.fillPath();
+    }
+    if (p.expense > 0) {
+      c.setFillColor(amber);
+      c.drawRect(cx + 0.5, zero, barW, yOf(p.expense) - zero);
+      c.fillPath();
+    }
+    if (i % every == 0) {
+      c.setFillColor(muted);
+      c.drawString(font, 7, labels[i], cx - labels[i].length * 1.8, 8);
+    }
+  }
+
+  // net line
+  c.setStrokeColor(green);
+  c.setLineWidth(1.4);
+  for (var i = 0; i < n; i++) {
+    final y = yOf(pts[i].net);
+    if (i == 0) {
+      c.moveTo(xs[i], y);
+    } else {
+      c.lineTo(xs[i], y);
+    }
+  }
+  c.strokePath();
+  c.setFillColor(green);
+  for (var i = 0; i < n; i++) {
+    c.drawEllipse(xs[i], yOf(pts[i].net), 2.2, 2.2);
+    c.fillPath();
+  }
+
+  // legend
+  c.setFillColor(cyan);
+  c.drawRect(left + 4, size.y - 8, 6, 5);
+  c.fillPath();
+  c.setFillColor(muted);
+  c.drawString(font, 7, 'Income', left + 13, size.y - 8);
+  c.setFillColor(amber);
+  c.drawRect(left + 52, size.y - 8, 6, 5);
+  c.fillPath();
+  c.setFillColor(muted);
+  c.drawString(font, 7, 'Expense', left + 61, size.y - 8);
+  c.setFillColor(green);
+  c.drawRect(left + 104, size.y - 8, 6, 5);
+  c.fillPath();
+  c.setFillColor(muted);
+  c.drawString(font, 7, 'Net', left + 113, size.y - 8);
 }

@@ -1,8 +1,7 @@
-import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../cashflow.dart';
+import '../deliver.dart';
 import '../flow_pdf.dart';
 import '../l10n.dart';
 import '../state.dart';
@@ -123,8 +122,8 @@ class _FlowChartCardState extends State<FlowChartCard>
     try {
       final path = await exportFlowPdf(
           range: _range, points: _points, currencyCode: app.currency);
-      await SharePlus.instance.share(
-          ShareParams(files: [XFile(path)], subject: 'Housewise cash flow'));
+      if (!mounted) return;
+      await deliverFiles(context, [path], 'Housewise cash flow');
     } catch (_) {
       if (mounted) toast(context, failed);
     }

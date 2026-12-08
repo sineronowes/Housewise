@@ -52,22 +52,20 @@ class _ItemRow {
   _ItemRow(String t, this.done) : text = TextEditingController(text: t);
 }
 
-class NotesScreen extends StatefulWidget {
-  const NotesScreen({super.key});
+/// The add / edit note page. Pops with true once the note is saved or deleted.
+class NoteEditorScreen extends StatefulWidget {
+  final DbRow? note;
+  const NoteEditorScreen({super.key, this.note});
 
   @override
-  State<NotesScreen> createState() => _NotesScreenState();
+  State<NoteEditorScreen> createState() => _NoteEditorScreenState();
 }
 
-class _NotesScreenState extends State<NotesScreen> {
+class _NoteEditorScreenState extends State<NoteEditorScreen> {
   final _scroll = ScrollController();
   final _title = TextEditingController();
   final _body = TextEditingController();
   final List<_ItemRow> _items = [_ItemRow('', false)];
-
-  List<DbRow> _notes = [];
-  bool _loaded = false;
-  bool _savedOpen = true;
 
   _Mode _mode = _Mode.text;
   int? _editId;
@@ -92,7 +90,8 @@ class _NotesScreenState extends State<NotesScreen> {
     _playDone = _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playing = false);
     });
-    _load();
+    final n = widget.note;
+    if (n != null) _fill(n);
   }
 
   @override
@@ -110,15 +109,6 @@ class _NotesScreenState extends State<NotesScreen> {
       i.text.dispose();
     }
     super.dispose();
-  }
-
-  Future<void> _load() async {
-    final n = await Db.notes();
-    if (!mounted) return;
-    setState(() {
-      _notes = n;
-      _loaded = true;
-    });
   }
 
   // ---------- editor ----------
@@ -148,8 +138,8 @@ class _NotesScreenState extends State<NotesScreen> {
     _playing = false;
   }
 
-  void _edit(DbRow n) {
-    setState(() {
+  void _fill(DbRow n) {
+    {
       _resetEditor();
       _editId = (n['id'] as num).toInt();
       _title.text = (n['title'] as String?) ?? '';
@@ -174,10 +164,6 @@ class _NotesScreenState extends State<NotesScreen> {
       _image = s('image');
       _drawing = s('drawing');
       _audio = s('audio');
-    });
-    if (_scroll.hasClients) {
-      _scroll.animateTo(0,
-          duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
     }
   }
 
@@ -322,30 +308,22 @@ class _NotesScreenState extends State<NotesScreen> {
       }
       _removed.clear();
       if (!mounted) return;
-      setState(_resetEditor);
       toast(context, saved);
-      await _load();
+      Navigator.of(context).pop(true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _deleteNote(DbRow n) async {
+  Future<void> _deleteThis() async {
+    final id = _editId;
+    if (id == null) return;
     final ok = await confirm(
         context, tr(context, 'delete'), tr(context, 'delete_confirm'));
     if (!ok) return;
-    final id = (n['id'] as num).toInt();
     await Db.deleteNote(id);
     if (!mounted) return;
-    if (_editId == id) setState(_resetEditor);
-    await _load();
-  }
-
-  Future<void> _togglePin(DbRow n) async {
-    final d = Map<String, Object?>.from(n);
-    d['pinned'] = (n['pinned'] as num).toInt() == 1 ? 0 : 1;
-    await Db.saveNote(d);
-    await _load();
+    Navigator.of(context).pop(true);
   }
 
   // ---------- build ----------
@@ -353,38 +331,24 @@ class _NotesScreenState extends State<NotesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(
+        title: Text(
+          _editId == null ? tr(context, 'new_note') : tr(context, 'edit'),
+          style: hwTitle(size: 17),
+        ),
+        actions: [
+          if (_editId != null)
+            IconButton(
+              tooltip: tr(context, 'delete'),
+              icon: const Icon(Icons.delete_outline, color: Hw.iconWhite),
+              onPressed: _deleteThis,
+            ),
+        ],
+      ),
       body: ListView(
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 28),
-        children: [
-          Center(
-            child: GradientText(
-              tr(context, 'notepad'),
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.w700,
-                fontSize: 24,
-                letterSpacing: app.lang == 'en' ? 2.5 : 0,
-              ),
-              colors: const [Color(0xFFFFF1C2), Color(0xFFE8B84F), Color(0xFFB27F25)],
-            ),
-          ),
-          const SizedBox(height: 8),
-          _editor(context),
-          const SizedBox(height: 10),
-          _savedBar(context),
-          if (_savedOpen) ...[
-            const SizedBox(height: 10),
-            if (_loaded && _notes.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(4),
-                child: Text(tr(context, 'notes_hint'),
-                    style: const TextStyle(color: Hw.text, fontSize: 13, height: 1.35)),
-              ),
-            for (final n in _notes) _card(context, n),
-          ],
-        ],
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+        children: [_editor(context)],
       ),
     );
   }
@@ -392,8 +356,8 @@ class _NotesScreenState extends State<NotesScreen> {
   Widget _editor(BuildContext context) {
     return GlassCard(
       glow: Hw.cyan,
-      radius: 20,
-      padding: const EdgeInsets.all(10),
+      radius: 16,
+      padding: const EdgeInsets.all(8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -408,25 +372,25 @@ class _NotesScreenState extends State<NotesScreen> {
               _modeBtn(tr(context, 'pen'), Icons.edit, false, _openPad),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           _field(_title, tr(context, 'title_optional'), minLines: 1, maxLines: 1),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           if (_mode == _Mode.text)
-            _field(_body, tr(context, 'write_note_here'), minLines: 4, maxLines: 9),
+            _field(_body, tr(context, 'write_note_here'), minLines: 3, maxLines: 7),
           if (_mode == _Mode.list) _listEditor(context),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           _colorRow(),
           ..._attachments(context),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(tr(context, 'add_to_note'),
               style: TextStyle(
                 fontFamily: 'Poppins',
                 fontWeight: FontWeight.w700,
                 color: Hw.cyan,
-                fontSize: 11,
+                fontSize: 10.5,
                 letterSpacing: app.lang == 'en' ? 1 : 0,
               )),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Row(
             children: [
               Expanded(
@@ -471,7 +435,7 @@ class _NotesScreenState extends State<NotesScreen> {
                 ],
               ),
             ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
@@ -507,9 +471,9 @@ class _NotesScreenState extends State<NotesScreen> {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 5),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(10),
             gradient: on
                 ? const LinearGradient(
                     begin: Alignment.topCenter,
@@ -519,7 +483,7 @@ class _NotesScreenState extends State<NotesScreen> {
                 : null,
             border: Border.all(
                 color: on ? const Color(0xFFFFE2A8) : Hw.cyan.withAlpha(150),
-                width: 1.6),
+                width: 1.2),
             boxShadow: on
                 ? [
                     BoxShadow(
@@ -532,7 +496,7 @@ class _NotesScreenState extends State<NotesScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 16, color: on ? const Color(0xFF2A1700) : Hw.cyan),
+              Icon(icon, size: 14, color: on ? const Color(0xFF2A1700) : Hw.cyan),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(label,
@@ -541,7 +505,7 @@ class _NotesScreenState extends State<NotesScreen> {
                     style: TextStyle(
                       fontFamily: 'Poppins',
                       fontWeight: FontWeight.w700,
-                      fontSize: 12.5,
+                      fontSize: 11.5,
                       color: on ? const Color(0xFF2A1700) : Hw.cyan,
                     )),
               ),
@@ -559,21 +523,21 @@ class _NotesScreenState extends State<NotesScreen> {
       minLines: minLines,
       maxLines: maxLines,
       keyboardType: maxLines == 1 ? TextInputType.text : TextInputType.multiline,
-      style: const TextStyle(color: Hw.text, fontSize: 14.5, height: 1.3),
+      style: const TextStyle(color: Hw.text, fontSize: 13, height: 1.25),
       decoration: InputDecoration(
         hintText: hint,
         isDense: true,
-        hintStyle: TextStyle(color: Hw.muted.withAlpha(200), fontSize: 14.5),
+        hintStyle: TextStyle(color: Hw.muted.withAlpha(200), fontSize: 13),
         filled: true,
         fillColor: _panelBg,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Hw.cyan, width: 1.4),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Hw.cyan, width: 1.1),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFFFC46B), width: 1.6),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Color(0xFFFFC46B), width: 1.4),
         ),
       ),
     );
@@ -581,11 +545,11 @@ class _NotesScreenState extends State<NotesScreen> {
 
   Widget _listEditor(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 2),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
       decoration: BoxDecoration(
         color: _panelBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Hw.cyan, width: 1.8),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Hw.cyan, width: 1.1),
       ),
       child: Column(
         children: [
@@ -593,6 +557,8 @@ class _NotesScreenState extends State<NotesScreen> {
             Row(
               children: [
                 Checkbox(
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   value: _items[i].done,
                   onChanged: (v) => setState(() => _items[i].done = v ?? false),
                 ),
@@ -601,10 +567,12 @@ class _NotesScreenState extends State<NotesScreen> {
                     controller: _items[i].text,
                     style: TextStyle(
                       color: Hw.text,
+                      fontSize: 13,
                       decoration: _items[i].done ? TextDecoration.lineThrough : null,
                     ),
                     decoration: InputDecoration(
                       hintText: tr(context, 'add_item'),
+                      isDense: true,
                       filled: false,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
@@ -613,7 +581,8 @@ class _NotesScreenState extends State<NotesScreen> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, size: 18),
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close, size: 16),
                   onPressed: _items.length <= 1
                       ? null
                       : () => setState(() {
@@ -624,6 +593,9 @@ class _NotesScreenState extends State<NotesScreen> {
               ],
             ),
           TextButton.icon(
+            style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(fontSize: 12.5)),
             onPressed: () => setState(() => _items.add(_ItemRow('', false))),
             icon: const Icon(Icons.add),
             label: Text(tr(context, 'add_item')),
@@ -640,9 +612,9 @@ class _NotesScreenState extends State<NotesScreen> {
           GestureDetector(
             onTap: () => setState(() => _color = i),
             child: Container(
-              width: 18,
-              height: 18,
-              margin: const EdgeInsetsDirectional.only(end: 8),
+              width: 16,
+              height: 16,
+              margin: const EdgeInsetsDirectional.only(end: 7),
               decoration: BoxDecoration(
                 color: noteColors[i],
                 shape: BoxShape.circle,
@@ -670,10 +642,10 @@ class _NotesScreenState extends State<NotesScreen> {
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: Image.file(photoFile(rel),
-                  width: 64, height: 64, fit: BoxFit.cover,
+                  width: 52, height: 52, fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => Container(
-                      width: 64,
-                      height: 64,
+                      width: 52,
+                      height: 52,
                       color: _panelBg,
                       child: const Icon(Icons.broken_image, color: Hw.muted))),
             ),
@@ -706,8 +678,8 @@ class _NotesScreenState extends State<NotesScreen> {
     }
     if (_audio != null) {
       shown.add(Container(
-        height: 64,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
           color: _panelBg,
           borderRadius: BorderRadius.circular(12),
@@ -742,213 +714,6 @@ class _NotesScreenState extends State<NotesScreen> {
       Wrap(spacing: 14, runSpacing: 10, children: shown),
     ];
   }
-
-  Widget _savedBar(BuildContext context) {
-    return GestureDetector(
-      onTap: () => setState(() => _savedOpen = !_savedOpen),
-      child: Container(
-        height: 46,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(15),
-          gradient: const LinearGradient(
-            colors: [Color(0xFF123049), Color(0xFF3A2A18)],
-          ),
-          border: Border.all(color: Hw.cyan.withAlpha(120), width: 1.4),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withAlpha(150),
-                blurRadius: 12,
-                offset: const Offset(0, 6)),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(15),
-          child: Row(
-            children: [
-              Container(width: 6, color: const Color(0xFFF08A1C)),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                      text: tr(context, 'saved_notes'),
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: const Color(0xFFFFC46B),
-                        letterSpacing: app.lang == 'en' ? 1 : 0,
-                      ),
-                    ),
-                    TextSpan(
-                      text: '  (${_notes.length})',
-                      style: const TextStyle(color: Hw.text, fontSize: 13),
-                    ),
-                  ]),
-                ),
-              ),
-              Container(
-                width: 30,
-                height: 30,
-                margin: const EdgeInsetsDirectional.only(end: 10),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xFF6CE3FF), Color(0xFF16A9CF)],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                        color: Hw.cyan.withAlpha(110),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3)),
-                  ],
-                ),
-                child: Icon(
-                    _savedOpen ? Icons.arrow_drop_up : Icons.arrow_drop_down,
-                    color: const Color(0xFF06202B),
-                    size: 26),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  String _preview(DbRow n) {
-    final body = (n['body'] as String?) ?? '';
-    if ((n['is_list'] as num).toInt() == 1) {
-      return _decodeItems(body)
-          .take(4)
-          .map((e) => '${e['d'] == true ? '☑' : '☐'} ${e['t']}')
-          .join('\n');
-    }
-    return body;
-  }
-
-  Widget _card(BuildContext context, DbRow n) {
-    final color = noteColors[((n['color'] as num).toInt()) % noteColors.length];
-    final title = (n['title'] as String?) ?? '';
-    final preview = _preview(n);
-    final pinned = (n['pinned'] as num).toInt() == 1;
-    final isList = (n['is_list'] as num).toInt() == 1;
-    final updated = DateTime.tryParse((n['updated'] as String?) ?? '');
-    String? s(String k) {
-      final v = n[k] as String?;
-      return (v == null || v.isEmpty) ? null : v;
-    }
-
-    final image = s('image');
-    final drawing = s('drawing');
-    final hasAudio = s('audio') != null;
-    final editing = _editId == (n['id'] as num).toInt();
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 5),
-      decoration: glassBox(glow: editing ? Hw.gold : color, radius: 16),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: () => _edit(n),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(width: 6, color: color),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                title.isEmpty
-                                    ? (isList
-                                        ? tr(context, 'new_list')
-                                        : tr(context, 'new_note'))
-                                    : title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: hwTitle(size: 14.5),
-                              ),
-                            ),
-                            if (isList) Icon(Icons.checklist, size: 17, color: color),
-                            if (hasAudio)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 6),
-                                child: Icon(Icons.mic, size: 17, color: color),
-                              ),
-                          ],
-                        ),
-                        if (updated != null)
-                          Text(
-                            prettyDate(context, isoDate(updated)),
-                            style: TextStyle(
-                                color: color,
-                                fontSize: 11,
-                                letterSpacing: 0.8,
-                                fontWeight: FontWeight.w600),
-                          ),
-                        if (preview.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(preview,
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Hw.muted, height: 1.4)),
-                        ],
-                        if (image != null || drawing != null) ...[
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              for (final rel in [image, drawing])
-                                if (rel != null)
-                                  Padding(
-                                    padding: const EdgeInsetsDirectional.only(end: 8),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: Image.file(photoFile(rel),
-                                          width: 58,
-                                          height: 58,
-                                          fit: BoxFit.cover,
-                                          cacheWidth: 160,
-                                          errorBuilder: (_, __, ___) =>
-                                              const SizedBox(width: 58, height: 58)),
-                                    ),
-                                  ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined,
-                          size: 20, color: pinned ? Hw.gold : Hw.muted),
-                      onPressed: () => _togglePin(n),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.delete_outline, size: 21, color: Hw.muted),
-                      onPressed: () => _deleteNote(n),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Raised, glossy button like the ones in AeroLog.
@@ -974,9 +739,9 @@ class _GelButton extends StatelessWidget {
       child: Opacity(
         opacity: onTap == null ? 0.5 : 1,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(11),
             gradient: outlined
                 ? null
                 : LinearGradient(
@@ -994,8 +759,8 @@ class _GelButton extends StatelessWidget {
                 : [
                     BoxShadow(
                         color: colors.last.withAlpha(110),
-                        blurRadius: 12,
-                        offset: const Offset(0, 5)),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3)),
                     const BoxShadow(
                         color: Colors.black54, blurRadius: 4, offset: Offset(0, 3)),
                   ],
@@ -1003,7 +768,7 @@ class _GelButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 17, color: fg),
+              Icon(icon, size: 15, color: fg),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(label,
@@ -1012,9 +777,290 @@ class _GelButton extends StatelessWidget {
                     style: TextStyle(
                       fontFamily: 'Poppins',
                       fontWeight: FontWeight.w700,
-                      fontSize: 13,
+                      fontSize: 12,
                       color: fg,
                     )),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Notepad home: search on top, square note tiles in a grid, + to add.
+class NotesScreen extends StatefulWidget {
+  const NotesScreen({super.key});
+
+  @override
+  State<NotesScreen> createState() => _NotesScreenState();
+}
+
+class _NotesScreenState extends State<NotesScreen> {
+  final _search = TextEditingController();
+  List<DbRow> _notes = [];
+  bool _loaded = false;
+  String _q = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final n = await Db.notes();
+    if (!mounted) return;
+    setState(() {
+      _notes = n;
+      _loaded = true;
+    });
+  }
+
+  Future<void> _open([DbRow? n]) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => NoteEditorScreen(note: n)),
+    );
+    if (mounted) _load();
+  }
+
+  Future<void> _menu(DbRow n) async {
+    final pinned = (n['pinned'] as num).toInt() == 1;
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(pinned ? Icons.push_pin_outlined : Icons.push_pin,
+                  color: Hw.gold),
+              title: Text(pinned ? tr(ctx, 'unpin') : tr(ctx, 'pin')),
+              onTap: () => Navigator.pop(ctx, 'pin'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: Hw.red),
+              title: Text(tr(ctx, 'delete')),
+              onTap: () => Navigator.pop(ctx, 'del'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    if (act == 'pin') {
+      final d = Map<String, Object?>.from(n);
+      d['pinned'] = pinned ? 0 : 1;
+      await Db.saveNote(d);
+    } else {
+      final ok = await confirm(
+          context, tr(context, 'delete'), tr(context, 'delete_confirm'));
+      if (!ok) return;
+      await Db.deleteNote((n['id'] as num).toInt());
+    }
+    if (mounted) _load();
+  }
+
+  String _preview(DbRow n) {
+    final body = (n['body'] as String?) ?? '';
+    if ((n['is_list'] as num).toInt() == 1) {
+      return _decodeItems(body)
+          .take(5)
+          .map((e) => '${e['d'] == true ? '\u2611' : '\u2610'} ${e['t']}')
+          .join('\n');
+    }
+    return body;
+  }
+
+  bool _matches(DbRow n) {
+    if (_q.isEmpty) return true;
+    final q = _q.toLowerCase();
+    return '${n['title'] ?? ''}'.toLowerCase().contains(q) ||
+        '${n['body'] ?? ''}'.toLowerCase().contains(q);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _notes.where(_matches).toList();
+    return Scaffold(
+      appBar: AppBar(),
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: Hw.gold,
+        foregroundColor: const Color(0xFF2A1700),
+        onPressed: () => _open(),
+        child: const Icon(Icons.add, size: 30),
+      ),
+      body: Column(
+        children: [
+          Center(
+            child: GradientText(
+              tr(context, 'notepad'),
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontWeight: FontWeight.w700,
+                fontSize: 22,
+                letterSpacing: app.lang == 'en' ? 2.5 : 0,
+              ),
+              colors: const [Color(0xFFFFF1C2), Color(0xFFE8B84F), Color(0xFFB27F25)],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+            child: TextField(
+              controller: _search,
+              onChanged: (v) => setState(() => _q = v.trim()),
+              style: const TextStyle(color: Hw.text, fontSize: 14),
+              decoration: InputDecoration(
+                hintText: tr(context, 'search_notes'),
+                hintStyle: TextStyle(color: Hw.muted.withAlpha(200), fontSize: 14),
+                prefixIcon: const Icon(Icons.search, color: Hw.iconWhite, size: 20),
+                suffixIcon: _q.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() {
+                          _search.clear();
+                          _q = '';
+                        }),
+                      ),
+                isDense: true,
+                filled: true,
+                fillColor: _panelBg,
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(22),
+                  borderSide: BorderSide(color: Hw.cyan.withAlpha(150), width: 1.1),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(22),
+                  borderSide: const BorderSide(color: Color(0xFFFFC46B), width: 1.4),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loaded && shown.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      _notes.isEmpty ? tr(context, 'notes_hint') : tr(context, 'no_matches'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Hw.muted, fontSize: 13, height: 1.4),
+                    ),
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 90),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 1,
+                    ),
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) => _tile(shown[i]),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(DbRow n) {
+    final color = noteColors[((n['color'] as num).toInt()) % noteColors.length];
+    final title = (n['title'] as String?) ?? '';
+    final preview = _preview(n);
+    final pinned = (n['pinned'] as num).toInt() == 1;
+    final isList = (n['is_list'] as num).toInt() == 1;
+    final updated = DateTime.tryParse((n['updated'] as String?) ?? '');
+    String? s(String k) {
+      final v = n[k] as String?;
+      return (v == null || v.isEmpty) ? null : v;
+    }
+
+    final thumb = s('drawing') ?? s('image');
+    final hasAudio = s('audio') != null;
+    final base = Color.alphaBlend(color.withAlpha(44), const Color(0xFF0B1424));
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => _open(n),
+        onLongPress: () => _menu(n),
+        child: Ink(
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [base, Color.alphaBlend(color.withAlpha(18), const Color(0xFF070D1A))],
+            ),
+            border: Border.all(color: color.withAlpha(130), width: 1.1),
+            boxShadow: [
+              BoxShadow(
+                  color: Colors.black.withAlpha(140),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4)),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title.isEmpty
+                          ? (isList ? tr(context, 'new_list') : tr(context, 'new_note'))
+                          : title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: hwTitle(size: 14),
+                    ),
+                  ),
+                  if (pinned) Icon(Icons.push_pin, size: 14, color: color),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Expanded(
+                child: thumb != null && preview.isEmpty
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.file(photoFile(thumb),
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            cacheWidth: 300,
+                            errorBuilder: (_, __, ___) => const SizedBox()),
+                      )
+                    : Text(preview,
+                        overflow: TextOverflow.fade,
+                        style: const TextStyle(color: Hw.muted, fontSize: 12, height: 1.35)),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      updated == null ? '' : prettyDate(context, isoDate(updated)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Hw.purple, fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  if (isList) Icon(Icons.checklist, size: 14, color: color),
+                  if (hasAudio) Icon(Icons.mic, size: 14, color: color),
+                  if (thumb != null && preview.isNotEmpty)
+                    Icon(Icons.image, size: 14, color: color),
+                ],
               ),
             ],
           ),
