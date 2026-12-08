@@ -209,22 +209,41 @@ Future<String> exportFlowPdf({
   return file.path;
 }
 
-/// Vector chart: income and expense bars for each period that has entries,
-/// with the net as a line. Drawn straight into the PDF, so it stays sharp.
+void _trace(PdfGraphics c, List<double> xs, List<double> ys) {
+  c.moveTo(xs[0], ys[0]);
+  final n = xs.length;
+  for (var i = 0; i < n - 1; i++) {
+    final i0 = i > 0 ? i - 1 : i;
+    final i3 = i + 2 < n ? i + 2 : i + 1;
+    c.curveTo(
+      xs[i] + (xs[i + 1] - xs[i0]) / 6,
+      ys[i] + (ys[i + 1] - ys[i0]) / 6,
+      xs[i + 1] - (xs[i3] - xs[i]) / 6,
+      ys[i + 1] - (ys[i3] - ys[i]) / 6,
+      xs[i + 1],
+      ys[i + 1],
+    );
+  }
+}
+
+/// Modern vector chart: glowing dotted curves with ring markers, soft area fill
+/// and a boxed grid. Only periods that have entries are plotted. Drawn straight
+/// into the PDF, so it stays sharp at any zoom.
 void _drawChart(PdfGraphics c, PdfPoint size, PdfFont font, List<FlowPoint> pts, List<String> labels) {
   const cyan = PdfColor.fromInt(0xFF35D0F0);
   const amber = PdfColor.fromInt(0xFFF0A24B);
   const green = PdfColor.fromInt(0xFF3DDC97);
   const muted = PdfColor.fromInt(0xFF93A0B8);
-  const grid = PdfColor.fromInt(0xFF22304A);
+  const grid = PdfColor.fromInt(0xFF2A3A58);
+  const dark = PdfColor.fromInt(0xFF0F1A2E);
 
-  const left = 44.0, right = 8.0, bottom = 22.0, top = 8.0;
+  const left = 44.0, right = 12.0, bottom = 24.0, top = 22.0;
   final w = size.x - left - right;
   final h = size.y - bottom - top;
   var hi = 0.0, lo = 0.0;
   for (final p in pts) {
     hi = math.max(hi, math.max(p.income, math.max(p.expense, p.net)));
-    lo = math.min(lo, p.net);
+    lo = math.min(lo, math.min(p.net, math.min(p.income, p.expense)));
   }
   if (hi <= 0 && lo >= 0) hi = 1;
   final step = niceStep((hi - lo) / 4);
@@ -233,76 +252,107 @@ void _drawChart(PdfGraphics c, PdfPoint size, PdfFont font, List<FlowPoint> pts,
   final span = top0 - bot0 == 0 ? 1.0 : top0 - bot0;
   double yOf(double v) => bottom + (v - bot0) / span * h;
 
-  // grid and y labels
-  c.setLineWidth(0.4);
+  final n = pts.length;
+  final xs = <double>[
+    for (var i = 0; i < n; i++) n == 1 ? left + w / 2 : left + w * 0.06 + w * 0.88 * i / (n - 1),
+  ];
+
+  // boxed grid
+  c.setLineWidth(0.5);
+  c.setStrokeColor(grid);
   for (var v = bot0; v <= top0 + step / 2; v += step) {
     final y = yOf(v);
-    c.setStrokeColor(grid);
     c.drawLine(left, y, left + w, y);
     c.strokePath();
     final t = compactNum(v);
     c.setFillColor(muted);
-    c.drawString(font, 7, t, left - 4 - t.length * 3.6, y - 2.5);
+    c.drawString(font, 7, t, left - 5 - t.length * 3.6, y - 2.5);
   }
-
-  final n = pts.length;
-  final slot = w / n;
-  final barW = math.min(slot * 0.36, 16.0);
-  final zero = yOf(0);
-  final every = (n / 12).ceil();
-  final xs = <double>[];
-  for (var i = 0; i < n; i++) {
-    final cx = left + slot * (i + 0.5);
-    xs.add(cx);
-    final p = pts[i];
-    if (p.income > 0) {
-      c.setFillColor(cyan);
-      c.drawRect(cx - barW - 0.5, zero, barW, yOf(p.income) - zero);
-      c.fillPath();
-    }
-    if (p.expense > 0) {
-      c.setFillColor(amber);
-      c.drawRect(cx + 0.5, zero, barW, yOf(p.expense) - zero);
-      c.fillPath();
-    }
-    if (i % every == 0) {
-      c.setFillColor(muted);
-      c.drawString(font, 7, labels[i], cx - labels[i].length * 1.8, 8);
-    }
+  for (final x in xs) {
+    c.drawLine(x, bottom, x, bottom + h);
+    c.strokePath();
   }
-
-  // net line
-  c.setStrokeColor(green);
-  c.setLineWidth(1.4);
-  for (var i = 0; i < n; i++) {
-    final y = yOf(pts[i].net);
-    if (i == 0) {
-      c.moveTo(xs[i], y);
-    } else {
-      c.lineTo(xs[i], y);
-    }
-  }
+  c.drawRect(left, bottom, w, h);
   c.strokePath();
-  c.setFillColor(green);
+
+  final every = (n / 10).ceil();
   for (var i = 0; i < n; i++) {
-    c.drawEllipse(xs[i], yOf(pts[i].net), 2.2, 2.2);
-    c.fillPath();
+    if (i % every != 0) continue;
+    c.setFillColor(muted);
+    c.drawString(font, 7.5, labels[i], xs[i] - labels[i].length * 1.9, 9);
   }
 
-  // legend
-  c.setFillColor(cyan);
-  c.drawRect(left + 4, size.y - 8, 6, 5);
-  c.fillPath();
-  c.setFillColor(muted);
-  c.drawString(font, 7, 'Income', left + 13, size.y - 8);
-  c.setFillColor(amber);
-  c.drawRect(left + 52, size.y - 8, 6, 5);
-  c.fillPath();
-  c.setFillColor(muted);
-  c.drawString(font, 7, 'Expense', left + 61, size.y - 8);
-  c.setFillColor(green);
-  c.drawRect(left + 104, size.y - 8, 6, 5);
-  c.fillPath();
-  c.setFillColor(muted);
-  c.drawString(font, 7, 'Net', left + 113, size.y - 8);
+  final series = <(PdfColor, List<double>, bool)>[
+    (cyan, [for (final p in pts) p.income], true),
+    (amber, [for (final p in pts) p.expense], true),
+    (green, [for (final p in pts) p.net], false),
+  ];
+  final base = yOf(math.max(0.0, bot0));
+  for (final s in series) {
+    final ys = [for (final v in s.$2) yOf(v)];
+    if (n > 1) {
+      if (s.$3) {
+        c.saveContext();
+        c.setGraphicState(PdfGraphicState(opacity: 0.13));
+        c.setFillColor(s.$1);
+        _trace(c, xs, ys);
+        c.lineTo(xs.last, base);
+        c.lineTo(xs.first, base);
+        c.closePath();
+        c.fillPath();
+        c.restoreContext();
+      }
+      c.saveContext();
+      c.setStrokeColor(s.$1);
+      c.setLineCap(PdfLineCap.round);
+      c.setLineWidth(8);
+      c.setGraphicState(PdfGraphicState(opacity: 0.14));
+      _trace(c, xs, ys);
+      c.strokePath();
+      c.setLineWidth(4);
+      c.setGraphicState(PdfGraphicState(opacity: 0.22));
+      _trace(c, xs, ys);
+      c.strokePath();
+      c.setGraphicState(PdfGraphicState(opacity: 1));
+      c.setLineWidth(2.1);
+      c.setLineDashPattern([0.1, 5]);
+      _trace(c, xs, ys);
+      c.strokePath();
+      c.restoreContext();
+    }
+    for (var i = 0; i < n; i++) {
+      c.saveContext();
+      c.setGraphicState(PdfGraphicState(opacity: 0.25));
+      c.setFillColor(s.$1);
+      c.drawEllipse(xs[i], ys[i], 6, 6);
+      c.fillPath();
+      c.restoreContext();
+      c.setFillColor(dark);
+      c.drawEllipse(xs[i], ys[i], 3.6, 3.6);
+      c.fillPath();
+      c.setStrokeColor(s.$1);
+      c.setLineWidth(1.7);
+      c.drawEllipse(xs[i], ys[i], 3.6, 3.6);
+      c.strokePath();
+    }
+  }
+
+  // legend pills
+  var lx = left;
+  void pill(String t, PdfColor col) {
+    c.setStrokeColor(col);
+    c.setLineWidth(0.8);
+    c.drawRRect(lx, size.y - 14, 54, 11, 5.5, 5.5);
+    c.strokePath();
+    c.setFillColor(col);
+    c.drawEllipse(lx + 8, size.y - 8.5, 2.4, 2.4);
+    c.fillPath();
+    c.setFillColor(muted);
+    c.drawString(font, 7, t, lx + 15, size.y - 11);
+    lx += 62;
+  }
+
+  pill('Income', cyan);
+  pill('Expense', amber);
+  pill('Net', green);
 }

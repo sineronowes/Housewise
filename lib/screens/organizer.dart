@@ -316,6 +316,7 @@ class CommonTasksScreen extends StatefulWidget {
 class _CommonTasksScreenState extends State<CommonTasksScreen> {
   final Set<int> _picked = {};
   final Map<int, (int, String)> _rule = {};
+  final Map<int, String> _remindOf = {};
   Set<String> _have = {};
   String _q = '';
 
@@ -348,7 +349,6 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
   Future<void> _add() async {
     final msg = tr(context, 'tasks_added');
     var date = dateOnly(DateTime.now());
-    var remind = 'same';
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -373,10 +373,6 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
                     if (d != null) setD(() => date = dateOnly(d));
                   },
                 ),
-                const SizedBox(height: 8),
-                Text(tr(ctx, 'remind_me'), style: hwTitle(size: 13.5, color: Hw.gold)),
-                const SizedBox(height: 6),
-                ReminderPicker(value: remind, onChanged: (v) => setD(() => remind = v)),
               ],
             ),
           ),
@@ -400,10 +396,12 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
         'every': r.$1,
         'unit': r.$2,
         'cat': t.cat,
-        'remind': remind,
+        'remind': _remindOf[i] ?? 'same',
       });
     }
-    if (remind != 'none') await Notifier.ensurePermission();
+    if (_picked.any((i) => (_remindOf[i] ?? 'same') != 'none')) {
+      await Notifier.ensurePermission();
+    }
     Notifier.refresh();
     if (!mounted) return;
     toast(context, msg);
@@ -484,6 +482,24 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
     );
   }
 
+  Widget _chip(IconData icon, String text, Color c) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: c.withAlpha(24),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: c.withAlpha(120)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12, color: c),
+            const SizedBox(width: 3),
+            Text(text, style: TextStyle(color: c, fontSize: 11)),
+            Icon(Icons.arrow_drop_down, color: c, size: 14),
+          ],
+        ),
+      );
+
   Widget _row(BuildContext context, int i) {
     final t = taskTemplates[i];
     final have = _have.contains(t.title.toLowerCase());
@@ -534,24 +550,44 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
               Text(tr(context, 'already_added'),
                   style: const TextStyle(color: Hw.green, fontSize: 11.5))
             else
-              GestureDetector(
-                onTap: () => _changeRepeat(i),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Hw.cyan.withAlpha(24),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Hw.cyan.withAlpha(120)),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  GestureDetector(
+                    onTap: () => _changeRepeat(i),
+                    child: _chip(Icons.repeat, repeatText(context, r.$1, r.$2), Hw.cyan),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(repeatText(context, r.$1, r.$2),
-                          style: const TextStyle(color: Hw.cyan, fontSize: 11.5)),
-                      const Icon(Icons.arrow_drop_down, color: Hw.cyan, size: 16),
+                  const SizedBox(height: 4),
+                  PopupMenuButton<String>(
+                    tooltip: tr(context, 'remind_me'),
+                    onSelected: (v) => setState(() {
+                      _remindOf[i] = v;
+                      _picked.add(i);
+                    }),
+                    itemBuilder: (_) => [
+                      for (final k in const ['none', 'before', 'same', 'both'])
+                        PopupMenuItem<String>(
+                          value: k,
+                          child: Row(children: [
+                            Icon(
+                                k == 'none'
+                                    ? Icons.notifications_off
+                                    : Icons.notifications_active,
+                                size: 18,
+                                color: Hw.gold),
+                            const SizedBox(width: 8),
+                            Text(tr(context, 'rem_$k')),
+                          ]),
+                        ),
                     ],
+                    child: _chip(
+                        (_remindOf[i] ?? 'same') == 'none'
+                            ? Icons.notifications_off
+                            : Icons.notifications_active,
+                        tr(context, 'rem_${_remindOf[i] ?? 'same'}'),
+                        Hw.purple),
                   ),
-                ),
+                ],
               ),
           ],
         ),

@@ -183,12 +183,13 @@ class FlowChartPainter extends CustomPainter {
     return path;
   }
 
-  void _dashed(Canvas canvas, Path path, Paint paint) {
+  /// Dotted line: tiny round-capped dashes.
+  void _dotted(Canvas canvas, Path path, Paint paint) {
     for (final m in path.computeMetrics()) {
       var d = 0.0;
       while (d < m.length) {
-        canvas.drawPath(m.extractPath(d, math.min(d + 7, m.length)), paint);
-        d += 12;
+        canvas.drawPath(m.extractPath(d, math.min(d + 0.1, m.length)), paint);
+        d += 7;
       }
     }
   }
@@ -235,6 +236,17 @@ class FlowChartPainter extends CustomPainter {
       final tp = _tp(compactNum(v), Hw.muted, 10.5);
       tp.paint(canvas, Offset(left - 6 - tp.width, y - tp.height / 2));
     }
+    if (n <= 14) {
+      for (var i = 0; i < n; i++) {
+        canvas.drawLine(Offset(xOf(i), top), Offset(xOf(i), bottom), grid);
+      }
+    }
+    canvas.drawRect(
+        Rect.fromLTRB(left, top, right, bottom),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = Hw.muted.withAlpha(50));
     if (botVal < 0) {
       canvas.drawLine(
         Offset(left, yOf(0)),
@@ -281,43 +293,37 @@ class FlowChartPainter extends CustomPainter {
             ).createShader(Rect.fromLTRB(left, top, right, bottom)),
         );
       }
-      if (s.$3 == 2) {
-        _dashed(
-            canvas,
-            line,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2.4
-              ..strokeCap = StrokeCap.round
-              ..color = color);
-      } else {
-        canvas.drawPath(
+      canvas.drawPath(
+        line,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 9
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8)
+          ..color = color.withAlpha(90),
+      );
+      _dotted(
+          canvas,
           line,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 7
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7)
-            ..color = color.withAlpha(110),
-        );
-        canvas.drawPath(
-          line,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.8
+            ..strokeWidth = 3.6
             ..strokeCap = StrokeCap.round
-            ..strokeJoin = StrokeJoin.round
-            ..color = color,
-        );
-      }
+            ..color = color);
       if (n <= 14) {
         for (final o in pts) {
-          canvas.drawCircle(o, 4.2, Paint()..color = Hw.bg);
           canvas.drawCircle(
               o,
-              4.2,
+              7,
+              Paint()
+                ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5)
+                ..color = color.withAlpha(110));
+          canvas.drawCircle(o, 4.6, Paint()..color = Hw.bg);
+          canvas.drawCircle(
+              o,
+              4.6,
               Paint()
                 ..style = PaintingStyle.stroke
-                ..strokeWidth = 2
+                ..strokeWidth = 2.2
                 ..color = color);
         }
       }

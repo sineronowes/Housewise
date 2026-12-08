@@ -825,9 +825,14 @@ class _NotesScreenState extends State<NotesScreen> {
     });
   }
 
+  /// + opens a blank editor; a tile opens the finished note to read.
   Future<void> _open([DbRow? n]) async {
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => NoteEditorScreen(note: n)),
+      MaterialPageRoute<bool>(
+        builder: (_) => n == null
+            ? const NoteEditorScreen()
+            : NoteViewScreen(id: (n['id'] as num).toInt()),
+      ),
     );
     if (mounted) _load();
   }
@@ -1065,6 +1070,248 @@ class _NotesScreenState extends State<NotesScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+/// Reads a saved note in full: text first, then the picture and the voice
+/// recording below it. Editing is a separate step (the pencil).
+class NoteViewScreen extends StatefulWidget {
+  final int id;
+  const NoteViewScreen({super.key, required this.id});
+
+  @override
+  State<NoteViewScreen> createState() => _NoteViewScreenState();
+}
+
+class _NoteViewScreenState extends State<NoteViewScreen> {
+  DbRow? _n;
+  final AudioPlayer _player = AudioPlayer();
+  StreamSubscription<void>? _done;
+  bool _playing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _done = _player.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playing = false);
+    });
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _done?.cancel();
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final all = await Db.notes();
+    if (!mounted) return;
+    final f = all.where((x) => (x['id'] as num).toInt() == widget.id).toList();
+    if (f.isEmpty) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() => _n = f.first);
+  }
+
+  String? _s(String k) {
+    final v = _n?[k] as String?;
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
+  Future<void> _edit() async {
+    await _player.stop();
+    if (!mounted) return;
+    setState(() => _playing = false);
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => NoteEditorScreen(note: _n)),
+    );
+    if (mounted) _load();
+  }
+
+  Future<void> _delete() async {
+    final ok = await confirm(
+        context, tr(context, 'delete'), tr(context, 'delete_confirm'));
+    if (!ok) return;
+    await Db.deleteNote(widget.id);
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _togglePlay() async {
+    final a = _s('audio');
+    if (a == null) return;
+    if (_playing) {
+      await _player.stop();
+      if (mounted) setState(() => _playing = false);
+      return;
+    }
+    await _player.play(DeviceFileSource(p.join(docsPath, a)));
+    if (mounted) setState(() => _playing = true);
+  }
+
+  void _zoom(String rel) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: InteractiveViewer(
+                child: Image.file(photoFile(rel), fit: BoxFit.contain),
+              ),
+            ),
+            Positioned(
+              top: 32,
+              right: 12,
+              child: IconButton(
+                icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                onPressed: () => Navigator.pop(ctx),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pic(String rel) => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: GestureDetector(
+          onTap: () => _zoom(rel),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.file(photoFile(rel),
+                width: double.infinity,
+                fit: BoxFit.fitWidth,
+                errorBuilder: (_, __, ___) => const SizedBox()),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final n = _n;
+    if (n == null) return Scaffold(appBar: AppBar());
+    final color = noteColors[((n['color'] as num).toInt()) % noteColors.length];
+    final title = (n['title'] as String?) ?? '';
+    final body = (n['body'] as String?) ?? '';
+    final isList = (n['is_list'] as num).toInt() == 1;
+    final updated = DateTime.tryParse((n['updated'] as String?) ?? '');
+    final image = _s('image');
+    final drawing = _s('drawing');
+    final audio = _s('audio');
+    return Scaffold(
+      appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: tr(context, 'edit'),
+            icon: const Icon(Icons.edit_rounded, color: Hw.gold),
+            onPressed: _edit,
+          ),
+          IconButton(
+            tooltip: tr(context, 'delete'),
+            icon: const Icon(Icons.delete_outline, color: Hw.iconWhite),
+            onPressed: _delete,
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        children: [
+          Row(
+            children: [
+              Container(
+                  width: 5,
+                  height: 26,
+                  decoration: BoxDecoration(
+                      color: color, borderRadius: BorderRadius.circular(3))),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title.isEmpty
+                      ? (isList ? tr(context, 'new_list') : tr(context, 'new_note'))
+                      : title,
+                  style: hwTitle(size: 21),
+                ),
+              ),
+            ],
+          ),
+          if (updated != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 15),
+              child: Text(prettyDate(context, isoDate(updated)),
+                  style: const TextStyle(
+                      color: Hw.purple, fontSize: 12, fontWeight: FontWeight.w600)),
+            ),
+          const SizedBox(height: 14),
+          if (isList)
+            for (final e in _decodeItems(body))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                        e['d'] == true
+                            ? Icons.check_box_rounded
+                            : Icons.check_box_outline_blank_rounded,
+                        size: 20,
+                        color: e['d'] == true ? Hw.green : Hw.cyan),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('${e['t']}',
+                          style: TextStyle(
+                            color: e['d'] == true ? Hw.muted : Hw.text,
+                            fontSize: 15,
+                            height: 1.35,
+                            decoration:
+                                e['d'] == true ? TextDecoration.lineThrough : null,
+                          )),
+                    ),
+                  ],
+                ),
+              )
+          else if (body.isNotEmpty)
+            SelectableText(body,
+                style: const TextStyle(color: Hw.text, fontSize: 15.5, height: 1.5)),
+          if (image != null) _pic(image),
+          if (drawing != null) _pic(drawing),
+          if (audio != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _panelBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFFFC46B).withAlpha(160)),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: _togglePlay,
+                      icon: Icon(_playing ? Icons.stop_circle : Icons.play_circle,
+                          size: 36, color: const Color(0xFFFFC46B)),
+                    ),
+                    Text(tr(context, 'voice'),
+                        style: const TextStyle(color: Hw.text, fontSize: 14)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.small(
+        backgroundColor: Hw.gold,
+        foregroundColor: const Color(0xFF2A1700),
+        onPressed: _edit,
+        child: const Icon(Icons.edit),
       ),
     );
   }

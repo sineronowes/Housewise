@@ -9,6 +9,7 @@ class AppState extends ChangeNotifier {
   String freq = 'weekly'; // meter reading frequency: weekly, fortnightly, monthly
   String currency = 'PKR'; // ISO code of the currency shown everywhere
   int reminderMinutes = 480; // time of day for task reminders (minutes after midnight)
+  bool saveDirAsked = false; // first-run folder prompt already shown
   String saveDir = ''; // default folder for backups and exports ('' = ask each time)
   late SharedPreferences prefs;
 
@@ -19,6 +20,12 @@ class AppState extends ChangeNotifier {
     currency = prefs.getString('currency') ?? 'PKR';
     reminderMinutes = prefs.getInt('reminder_min') ?? 480;
     saveDir = prefs.getString('save_dir') ?? '';
+    saveDirAsked = prefs.getBool('save_dir_asked') ?? false;
+  }
+
+  Future<void> markSaveDirAsked() async {
+    saveDirAsked = true;
+    await prefs.setBool('save_dir_asked', true);
   }
 
   Future<void> setSaveDir(String d) async {

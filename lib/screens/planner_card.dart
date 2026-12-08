@@ -158,7 +158,7 @@ class _PlannerCardState extends State<PlannerCard> {
             children: [
               const Icon(Icons.event_note, color: Hw.gold),
               const SizedBox(width: 8),
-              Expanded(child: Text(tr(context, 'planner'), style: hwTitle(size: 14, color: Hw.purple))),
+              Expanded(child: Text(tr(context, 'planner_org'), style: hwTitle(size: 14, color: Hw.purple))),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: tr(context, 'organizer'),
@@ -180,7 +180,7 @@ class _PlannerCardState extends State<PlannerCard> {
           const SizedBox(height: 2),
           if (overdue.isNotEmpty) ...[
             _sectionHeader(context, tr(context, 'overdue'), Hw.red),
-            for (final e in overdue) _tile(context, e, showDate: true),
+            _timeline(context, [for (final e in overdue) (e.date, e)]),
             const SizedBox(height: 4),
           ],
           if (_view == _View.week) _weekBody(context, main) else _monthBody(context, inPeriod),
@@ -276,53 +276,161 @@ class _PlannerCardState extends State<PlannerCard> {
       );
 
   Widget _weekBody(BuildContext context, List<CalEvent> main) {
-    final today = dateOnly(DateTime.now());
     final start = _from;
-    return Column(
-      children: [
-        for (var i = 0; i < 7; i++)
-          Builder(builder: (context) {
-            final day = DateTime(start.year, start.month, start.day + i);
-            final list = [for (final e in main) if (e.date == day) e];
-            final isToday = day == today;
-            return Container(
-              margin: const EdgeInsets.symmetric(vertical: 2),
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: isToday ? Hw.gold.withAlpha(22) : null,
-                border: isToday ? Border.all(color: Hw.gold.withAlpha(110)) : null,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 46,
-                    child: Column(
-                      children: [
-                        Text(tr(context, 'wd${day.weekday}'),
-                            style: TextStyle(
-                                fontSize: 11,
-                                color: isToday ? Hw.gold : Hw.muted,
-                                fontWeight: FontWeight.w600)),
-                        Text('${day.day}',
-                            style: hwTitle(size: 17, color: isToday ? Hw.gold : Hw.text)),
-                      ],
-                    ),
+    final rows = <(DateTime, CalEvent?)>[];
+    for (var i = 0; i < 7; i++) {
+      final day = DateTime(start.year, start.month, start.day + i);
+      final list = [for (final e in main) if (e.date == day) e];
+      if (list.isEmpty) {
+        rows.add((day, null));
+      } else {
+        for (final e in list) {
+          rows.add((day, e));
+        }
+      }
+    }
+    return _timeline(context, rows);
+  }
+
+  /// Vertical timeline: date on the left, a coloured dot on the line, then the item.
+  Widget _timeline(BuildContext context, List<(DateTime, CalEvent?)> rows) {
+    final today = dateOnly(DateTime.now());
+    DateTime? prev;
+    final out = <Widget>[];
+    for (final r in rows) {
+      out.add(_tlRow(context, r.$1, r.$2, prev != r.$1, r.$1 == today));
+      prev = r.$1;
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(2, 6, 4, 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0C2B5C), Color(0xFF050A18)],
+        ),
+      ),
+      child: Column(children: out),
+    );
+  }
+
+  Widget _tlRow(BuildContext context, DateTime date, CalEvent? e, bool first, bool isToday) {
+    final c = e == null ? Hw.muted.withAlpha(150) : (_isOverdue(e) ? Hw.red : kindColor(e.kind));
+    Widget content;
+    if (e == null) {
+      content = const SizedBox(height: 36);
+    } else {
+      final name = e.kind == EventKind.bill ? tr(context, e.key) : e.title;
+      final kind = switch (e.kind) {
+        EventKind.task => tr(context, 'ev_task'),
+        EventKind.bill => tr(context, 'ev_bill'),
+        EventKind.warranty => tr(context, 'ev_warranty'),
+        EventKind.receipt => tr(context, 'ev_receipt'),
+      };
+      content = InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _tap(e),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              if (e.canTick)
+                SizedBox(
+                  width: 28,
+                  height: 24,
+                  child: Checkbox(
+                    value: e.done,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const CircleBorder(),
+                    activeColor: Hw.gold,
+                    checkColor: const Color(0xFF1B1405),
+                    side: BorderSide(color: c, width: 1.6),
+                    onChanged: (v) => _tick(e, v ?? false),
                   ),
-                  Expanded(
-                    child: list.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Container(height: 1, color: Hw.muted.withAlpha(40)),
-                          )
-                        : Column(children: [for (final e in list) _tile(context, e)]),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(left: 8, right: 12),
+                  child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+                ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        color: e.done ? Hw.muted : Colors.white,
+                        decoration: e.done ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
+                    Text(kind, style: TextStyle(color: c, fontSize: 10.5)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: isToday ? Colors.white.withAlpha(30) : null,
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 52,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(
+                    first ? '${date.day} ${_short(date.month)}' : '',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: isToday ? Hw.gold : Hw.purple),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 22,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(width: 1.5, color: Colors.white.withAlpha(45)),
+                  Container(
+                    width: 11,
+                    height: 11,
+                    decoration: BoxDecoration(
+                      color: c,
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: c.withAlpha(150), blurRadius: 6)],
+                    ),
                   ),
                 ],
               ),
-            );
-          }),
-      ],
+            ),
+            Expanded(child: content),
+          ],
+        ),
+      ),
     );
   }
 
@@ -416,92 +524,12 @@ class _PlannerCardState extends State<PlannerCard> {
             child: Text(tr(context, 'nothing_planned'),
                 style: const TextStyle(color: Hw.muted, fontSize: 12.5)),
           ),
-        for (final dn in shownDays) ...[
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _sectionHeader(
-                context,
-                prettyDate(context, isoDate(DateTime(_anchor.year, _anchor.month, dn))),
-                Hw.gold),
-          ),
-          for (final e in byDay[dn]!) _tile(context, e),
-        ],
+        if (shownDays.isNotEmpty)
+          _timeline(context, [
+            for (final dn in shownDays)
+              for (final e in byDay[dn]!) (DateTime(_anchor.year, _anchor.month, dn), e),
+          ]),
       ],
-    );
-  }
-
-  Widget _tile(BuildContext context, CalEvent e, {bool showDate = false}) {
-    final c = _isOverdue(e) ? Hw.red : kindColor(e.kind);
-    final name = e.kind == EventKind.bill ? tr(context, e.key) : e.title;
-    final kind = switch (e.kind) {
-      EventKind.task => tr(context, 'ev_task'),
-      EventKind.bill => tr(context, 'ev_bill'),
-      EventKind.warranty => tr(context, 'ev_warranty'),
-      EventKind.receipt => tr(context, 'ev_receipt'),
-    };
-    final icon = switch (e.kind) {
-      EventKind.task => taskIcon(e.cat),
-      EventKind.bill => Icons.receipt_long,
-      EventKind.warranty => Icons.verified_user,
-      EventKind.receipt => Icons.document_scanner,
-    };
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => _tap(e),
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 2),
-        padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 8, 4),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          color: c.withAlpha(20),
-          border: BorderDirectional(start: BorderSide(color: c, width: 3)),
-        ),
-        child: Row(
-          children: [
-            if (e.canTick)
-              SizedBox(
-                width: 34,
-                height: 30,
-                child: Checkbox(
-                  value: e.done,
-                  visualDensity: VisualDensity.compact,
-                  shape: const CircleBorder(),
-                  activeColor: Hw.gold,
-                  checkColor: const Color(0xFF1B1405),
-                  side: BorderSide(color: c, width: 1.6),
-                  onChanged: (v) => _tick(e, v ?? false),
-                ),
-              )
-            else
-              SizedBox(
-                width: 34,
-                child: Icon(e.done ? Icons.check_circle : icon, color: c, size: 18),
-              ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.2,
-                      color: e.done ? Hw.muted : Hw.text,
-                      decoration: e.done ? TextDecoration.lineThrough : null,
-                    ),
-                  ),
-                  Text(
-                    showDate ? '$kind  ·  ${prettyDate(context, isoDate(e.date))}' : kind,
-                    style: TextStyle(color: c, fontSize: 10.5),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

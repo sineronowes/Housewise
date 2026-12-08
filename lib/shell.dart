@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'deliver.dart';
 import 'l10n.dart';
+import 'state.dart';
 import 'nav3d.dart';
 import 'notify.dart';
 import 'screens/expenses.dart';
@@ -45,6 +47,32 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _askFolder());
+  }
+
+  /// First start: ask where backups and exports should be saved.
+  Future<void> _askFolder() async {
+    if (app.saveDirAsked || !mounted) return;
+    await app.markSaveDirAsked();
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.folder_open, color: Hw.gold, size: 32),
+        title: Text(tr(ctx, 'folder_ask_title')),
+        content: Text(tr(ctx, 'folder_ask_body')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr(ctx, 'later'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr(ctx, 'choose_folder'))),
+        ],
+      ),
+    );
+    if (ok == true) await pickSaveFolder();
   }
 
   @override

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cross_file/cross_file.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
@@ -31,4 +32,13 @@ Future<void> deliverFiles(BuildContext context, List<String> paths, String subje
   }
   await SharePlus.instance
       .share(ShareParams(files: [for (final f in paths) XFile(f)], subject: subject));
+}
+
+/// Lets the user choose the default folder for backups and exports.
+Future<bool> pickSaveFolder() async {
+  // ignore: deprecated_member_use
+  final dir = await FilePicker.getDirectoryPath();
+  if (dir == null || dir.isEmpty) return false;
+  await app.setSaveDir(dir);
+  return true;
 }
