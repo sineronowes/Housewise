@@ -32,6 +32,11 @@ class HomeScreenState extends State<HomeScreen> {
   int _warrantySoon = 0;
   int _tick = 0;
   List<MeterSummary> _meters = [];
+  int? _expanded; // which ring is open: 0 income, 1 expense, 2 utility
+  Map<String, double> _incCats = {};
+  Map<String, double> _expCats = {};
+  Map<String, double> _utilTot = {};
+  Map<String, double> _utilUnpaid = {};
 
   @override
   void initState() {
@@ -44,19 +49,32 @@ class HomeScreenState extends State<HomeScreen> {
     final rows = await Db.txOfMonth(monthKey(DateTime.now()));
     double inc = 0;
     double exp = 0;
+    final incCats = <String, double>{};
+    final expCats = <String, double>{};
     for (final r in rows) {
       final a = (r['amount'] as num).toDouble();
+      final cat = (r['category'] as String?) ?? 'other';
       if (r['type'] == 'income') {
         inc += a;
+        incCats[cat] = (incCats[cat] ?? 0) + a;
       } else {
         exp += a;
+        expCats[cat] = (expCats[cat] ?? 0) + a;
       }
     }
     final bills = await Db.bills();
     double unpaid = 0;
     double paid = 0;
+    final thisMonth = monthKey(DateTime.now());
+    final utilTot = <String, double>{};
+    final utilUnpaid = <String, double>{};
     for (final b in bills) {
       final a = (b['amount'] as num).toDouble();
+      if (b['month'] == thisMonth) {
+        final t = b['type'] as String;
+        utilTot[t] = (utilTot[t] ?? 0) + a;
+        if ((b['paid'] as num).toInt() != 1) utilUnpaid[t] = (utilUnpaid[t] ?? 0) + a;
+      }
       if ((b['paid'] as num).toInt() == 1) {
         paid += a;
       } else {
@@ -75,6 +93,10 @@ class HomeScreenState extends State<HomeScreen> {
       _billsDue = due;
       _warrantySoon = soon;
       _meters = meters;
+      _incCats = incCats;
+      _expCats = expCats;
+      _utilTot = utilTot;
+      _utilUnpaid = utilUnpaid;
       _tick++;
     });
   }
@@ -180,19 +202,49 @@ class HomeScreenState extends State<HomeScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _ring(tr(context, 'income'), money(_income), '', Icons.payments_rounded,
-                  Hw.cyan, incomeProgress),
-              _ring(tr(context, 'expense'), money(_expense), spentPct,
-                  Icons.shopping_bag_rounded, Hw.amber, expenseProgress),
-              _ring(
-                  tr(context, 'utility_balance'),
-                  money(_unpaid),
-                  _unpaid > 0 ? tr(context, 'unpaid_label') : tr(context, 'all_paid'),
-                  Icons.bolt_rounded,
-                  const Color(0xFF4FC3F7),
-                  utilProgress),
+              _ringTile(
+                0,
+                tr(context, 'income'),
+                money(_income),
+                '',
+                Icons.payments_rounded,
+                _IncomeRingPainter(incomeProgress),
+              ),
+              _ringTile(
+                1,
+                tr(context, 'expense'),
+                money(_expense),
+                spentPct,
+                Icons.shopping_bag_rounded,
+                _ExpenseRingPainter(expenseProgress),
+              ),
+              _ringTile(
+                2,
+                tr(context, 'utility_balance'),
+                money(_unpaid),
+                _unpaid > 0 ? tr(context, 'unpaid_label') : tr(context, 'all_paid'),
+                Icons.bolt_rounded,
+                _SegmentRingPainter([
+                  for (final t in _utilOrder)
+                    if ((_utilTot[t] ?? 0) > 0) (_utilColor(t), _utilTot[t]!),
+                ]),
+              ),
             ],
           ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _expanded == null ? const SizedBox(width: double.infinity) : _detail(context),
+          ),
+          if (_expanded == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Center(
+                child: Text(tr(context, 'tap_expand'),
+                    style: const TextStyle(color: Hw.muted, fontSize: 10)),
+              ),
+            ),
           if (_billsDue > 0 || readingsDue > 0 || _warrantySoon > 0) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -270,134 +322,396 @@ class HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _ring(String label, String value, String sub, IconData icon,
-      Color color, double progress) {
+  static const _utilOrder = ['electricity', 'gas', 'water', 'internet', 'phone'];
+
+  Color _utilColor(String t) {
+    switch (t) {
+      case 'electricity':
+        return const Color(0xFFFFB84D);
+      case 'gas':
+        return const Color(0xFFEF5B4B);
+      case 'water':
+        return const Color(0xFF35B6F2);
+      case 'internet':
+        return const Color(0xFFB878FF);
+      default:
+        return const Color(0xFF45D6A0);
+    }
+  }
+
+  Widget _ringTile(int i, String label, String value, String sub, IconData icon,
+      CustomPainter painter) {
+    final open = _expanded == i;
     return Expanded(
-      child: Column(
-        children: [
-          SizedBox(
-            width: 64,
-            height: 64,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: progress),
-              duration: const Duration(milliseconds: 900),
-              curve: Curves.easeOutCubic,
-              builder: (context, v, _) => CustomPaint(
-                painter: _Ring3DPainter(v, color),
-                child: Center(child: Icon(icon, color: Hw.iconWhite, size: 22)),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _expanded = open ? null : i),
+        child: Column(
+          children: [
+            SizedBox(
+              width: 82,
+              height: 82,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 900),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, v, _) => Transform.scale(
+                      scale: open ? 1.06 : 0.9 + 0.1 * v,
+                      child: CustomPaint(size: const Size(82, 82), painter: painter),
+                    ),
+                  ),
+                  Icon(icon, color: Hw.iconWhite, size: 28),
+                  Positioned(
+                    right: 0,
+                    bottom: 2,
+                    child: Icon(open ? Icons.expand_less : Icons.touch_app,
+                        size: 15, color: Hw.muted),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 5),
-          Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Hw.purple, fontSize: 11, fontWeight: FontWeight.w600)),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(value,
-                style: hwTitle(size: 13, color: Hw.text)),
-          ),
-          if (sub.isNotEmpty)
-            Text(sub,
-                textAlign: TextAlign.center,
-                maxLines: 2,
+            const SizedBox(height: 5),
+            Text(label,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Hw.muted, fontSize: 10)),
+                style: const TextStyle(
+                    color: Hw.purple, fontSize: 11.5, fontWeight: FontWeight.w700)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(value, style: hwTitle(size: 13.5, color: Colors.white)),
+            ),
+            if (sub.isNotEmpty)
+              Text(sub,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Hw.muted, fontSize: 10)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Breakdown shown under the rings when one is tapped.
+  Widget _detail(BuildContext context) {
+    final i = _expanded!;
+    final rows = <(String, IconData, Color, double, String?)>[];
+    String title;
+    double total;
+    VoidCallback? go;
+    if (i == 2) {
+      title = tr(context, 'utility_balance');
+      total = _utilTot.values.fold(0.0, (a, b) => a + b);
+      for (final t in _utilOrder) {
+        final v = _utilTot[t];
+        if (v == null || v <= 0) continue;
+        final un = _utilUnpaid[t] ?? 0;
+        rows.add((tr(context, t), utilIcon(t), _utilColor(t), v,
+            un > 0 ? tr(context, 'unpaid_label') : tr(context, 'all_paid')));
+      }
+      go = () => _open(const UtilitiesScreen());
+    } else {
+      final map = i == 0 ? _incCats : _expCats;
+      title = i == 0 ? tr(context, 'income') : tr(context, 'expense');
+      total = map.values.fold(0.0, (a, b) => a + b);
+      final keys = map.keys.toList()..sort((a, b) => map[b]!.compareTo(map[a]!));
+      for (final k in keys.take(5)) {
+        rows.add((tr(context, k), catIcon(k), i == 0 ? Hw.cyan : Hw.amber, map[k]!, null));
+      }
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withAlpha(60),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Hw.purple.withAlpha(70)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$title · ${monthLabel(context, monthKey(DateTime.now()))}',
+              style: hwTitle(size: 12.5, color: Hw.gold)),
+          const SizedBox(height: 4),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(tr(context, 'no_entries_month'),
+                  style: const TextStyle(color: Hw.muted, fontSize: 12)),
+            ),
+          for (final r in rows)
+            InkWell(
+              onTap: go,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Icon(r.$2, size: 16, color: r.$3),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(r.$1,
+                              style: const TextStyle(
+                                  color: Hw.cyan, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                        ),
+                        if (r.$5 != null)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 8),
+                            child: Text(r.$5!,
+                                style: const TextStyle(color: Hw.purple, fontSize: 10.5)),
+                          ),
+                        Text(money(r.$4),
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        minHeight: 4,
+                        value: total > 0 ? (r.$4 / total).clamp(0.0, 1.0) : 0,
+                        backgroundColor: Colors.white.withAlpha(14),
+                        valueColor: AlwaysStoppedAnimation(r.$3),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (rows.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                      child: Text(tr(context, 'total'),
+                          style: const TextStyle(color: Hw.purple, fontSize: 11.5))),
+                  Text(money(total),
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-/// A ring that looks like a glowing tube: dark groove, gradient sweep, highlight.
-class _Ring3DPainter extends CustomPainter {
+/// Income: a bright, glassy light-cyan tube.
+class _IncomeRingPainter extends CustomPainter {
   final double progress;
-  final Color color;
-  _Ring3DPainter(this.progress, this.color);
+  _IncomeRingPainter(this.progress);
 
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
-    final stroke = 9.0;
+    const stroke = 13.0;
     final r = size.width / 2 - stroke;
     final rect = Rect.fromCircle(center: c, radius: r);
-
-    // inner dome (sphere feel)
+    const color = Hw.cyan;
     canvas.drawCircle(
-      c,
-      r - stroke / 2,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.4, -0.5),
-          colors: [color.withAlpha(90), color.withAlpha(12)],
-        ).createShader(rect),
-    );
-    // groove
+        c,
+        r - stroke / 2,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0xFF16406B), Color(0xFF0A1830)],
+          ).createShader(rect));
     canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..color = const Color(0xFF050912),
-    );
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = Colors.white.withAlpha(30),
-    );
-    if (progress <= 0) return;
-    final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
-    const start = -math.pi / 2;
-    // glow
+        c,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = color.withAlpha(38));
+    final sweep = 2 * math.pi * progress.clamp(0.0, 0.97);
+    if (sweep <= 0) return;
+    const start = -math.pi / 2 + 0.08;
     canvas.drawArc(
-      rect,
-      start,
-      sweep,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke + 6
-        ..strokeCap = StrokeCap.round
-        ..color = color.withAlpha(70)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-    );
-    // main arc with gradient
+        rect,
+        start,
+        sweep,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke + 8
+          ..strokeCap = StrokeCap.round
+          ..color = color.withAlpha(80)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
     canvas.drawArc(
-      rect,
-      start,
-      sweep,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeCap = StrokeCap.round
-        ..shader = SweepGradient(
-          startAngle: 0,
-          endAngle: 2 * math.pi,
-          colors: [color.withAlpha(150), Colors.white, color],
-          transform: const GradientRotation(start),
-        ).createShader(rect),
-    );
-    // highlight line on top of the tube
+        rect,
+        start,
+        sweep,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round
+          ..shader = SweepGradient(
+            colors: const [Color(0xFF7FE3F7), Colors.white, Color(0xFF35D0F0)],
+            transform: GradientRotation(start),
+          ).createShader(rect));
     canvas.drawArc(
-      rect.deflate(stroke * 0.22),
-      start,
-      sweep,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round
-        ..color = Colors.white.withAlpha(110),
-    );
+        rect.deflate(stroke * 0.25),
+        start,
+        sweep,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round
+          ..color = Colors.white.withAlpha(150));
   }
 
   @override
-  bool shouldRepaint(_Ring3DPainter old) =>
-      old.progress != progress || old.color != color;
+  bool shouldRepaint(_IncomeRingPainter old) => old.progress != progress;
+}
+
+/// Expense: a dark, deep tube with a warm amber core and a thin amber progress glow.
+class _ExpenseRingPainter extends CustomPainter {
+  final double progress;
+  _ExpenseRingPainter(this.progress);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    const stroke = 13.0;
+    final r = size.width / 2 - stroke;
+    final rect = Rect.fromCircle(center: c, radius: r);
+    canvas.drawCircle(
+        c,
+        r - stroke / 2,
+        Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(-0.3, -0.4),
+            colors: [Color(0xFF4A3524), Color(0xFF16100C)],
+          ).createShader(rect));
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = const Color(0xFF05070C));
+    canvas.drawCircle(
+        c,
+        r + stroke / 2,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = Colors.white.withAlpha(34));
+    canvas.drawCircle(
+        c,
+        r - stroke / 2,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = Colors.white.withAlpha(22));
+    final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
+    if (sweep <= 0) return;
+    const start = -math.pi / 2;
+    canvas.drawArc(
+        rect,
+        start,
+        sweep,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5
+          ..strokeCap = StrokeCap.round
+          ..color = Hw.amber.withAlpha(110)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+    canvas.drawArc(
+        rect,
+        start,
+        sweep,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4
+          ..strokeCap = StrokeCap.round
+          ..color = Hw.amber);
+  }
+
+  @override
+  bool shouldRepaint(_ExpenseRingPainter old) => old.progress != progress;
+}
+
+/// Utility: one coloured segment per bill type (electricity, gas, ...), sized by amount.
+class _SegmentRingPainter extends CustomPainter {
+  final List<(Color, double)> segs;
+  _SegmentRingPainter(this.segs);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    const stroke = 15.0;
+    final r = size.width / 2 - stroke / 2 - 2;
+    final rect = Rect.fromCircle(center: c, radius: r);
+    canvas.drawCircle(
+        c,
+        r - stroke / 2,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0xFF14284A), Color(0xFF080F1F)],
+          ).createShader(rect));
+    final list = segs.isEmpty
+        ? const [
+            (Color(0xFF3A4660), 1.0),
+            (Color(0xFF3A4660), 1.0),
+            (Color(0xFF3A4660), 1.0),
+            (Color(0xFF3A4660), 1.0),
+          ]
+        : segs;
+    final total = list.fold(0.0, (a, b) => a + b.$2);
+    // every segment gets at least 12% of the circle so small bills stay visible
+    final shares = [for (final s in list) math.max(s.$2 / total, 0.12)];
+    final sum = shares.fold(0.0, (a, b) => a + b);
+    const gap = 0.07;
+    var a0 = -math.pi / 2;
+    for (var i = 0; i < list.length; i++) {
+      final sweep = 2 * math.pi * shares[i] / sum;
+      final one = list.length == 1;
+      final from = a0 + (one ? 0 : gap / 2);
+      final len = one ? sweep : math.max(sweep - gap, 0.05);
+      canvas.drawArc(
+          rect,
+          from,
+          len,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = stroke + 5
+            ..color = list[i].$1.withAlpha(segs.isEmpty ? 0 : 70)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      canvas.drawArc(
+          rect,
+          from,
+          len,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = stroke
+            ..strokeCap = StrokeCap.butt
+            ..color = list[i].$1);
+      canvas.drawArc(
+          rect.deflate(stroke * 0.28),
+          from,
+          len,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6
+            ..color = Colors.white.withAlpha(90));
+      a0 += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SegmentRingPainter old) => old.segs != segs;
 }

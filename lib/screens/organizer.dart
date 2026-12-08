@@ -9,6 +9,28 @@ import '../task_templates.dart';
 import '../theme.dart';
 import '../util.dart';
 
+/// Colour of each task category (tiles and headers).
+Color taskCatColor(String c) {
+  switch (c) {
+    case 'home':
+      return const Color(0xFF8B5CF6);
+    case 'bills':
+      return const Color(0xFFF59E0B);
+    case 'car':
+      return const Color(0xFF3B82F6);
+    case 'money':
+      return const Color(0xFF22C55E);
+    case 'family':
+      return const Color(0xFFEC4899);
+    case 'health':
+      return const Color(0xFFEF4444);
+    case 'docs':
+      return const Color(0xFF14B8A6);
+    default:
+      return const Color(0xFF6366F1);
+  }
+}
+
 String repeatText(BuildContext context, int every, String unit) {
   final key = repeatPreset(every, unit);
   if (key != 'custom') return tr(context, 'rep_$key');
@@ -307,7 +329,9 @@ class ReminderPicker extends StatelessWidget {
 
 /// Pick any number of ready-made tasks, set how often each repeats, and add them in one go.
 class CommonTasksScreen extends StatefulWidget {
-  const CommonTasksScreen({super.key});
+  /// null shows the coloured category tiles; a category shows its tasks.
+  final String? cat;
+  const CommonTasksScreen({super.key, this.cat});
 
   @override
   State<CommonTasksScreen> createState() => _CommonTasksScreenState();
@@ -408,12 +432,102 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
     Navigator.of(context).pop();
   }
 
+  Widget _catGrid(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(tr(context, 'common_tasks'))),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
+            child: Text(tr(context, 'pick_category'),
+                style: const TextStyle(color: Hw.purple, fontSize: 12)),
+          ),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.15,
+            children: [for (final c in taskCats) _catTile(context, c)],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _catTile(BuildContext context, String c) {
+    final color = taskCatColor(c);
+    final total = taskTemplates.where((t) => t.cat == c).length;
+    final added = taskTemplates
+        .where((t) => t.cat == c && _have.contains(t.title.toLowerCase()))
+        .length;
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () async {
+        await Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => CommonTasksScreen(cat: c)));
+        _loadHave();
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          color: Color.alphaBlend(color.withAlpha(46), const Color(0xFF0B1424)),
+          border: Border.all(color: color.withAlpha(140), width: 1.2),
+          boxShadow: [
+            BoxShadow(color: color.withAlpha(60), blurRadius: 12, offset: const Offset(0, 5)),
+          ],
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+              ),
+              child: Text(tr(context, 'tcat_$c'),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(taskIcon(c), size: 34, color: Colors.white),
+                  const SizedBox(height: 6),
+                  Text('$total ${tr(context, 'tasks_word')}',
+                      style: TextStyle(
+                          color: Color.lerp(color, Colors.white, 0.6),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700)),
+                  if (added > 0)
+                    Text('$added ${tr(context, 'already_added')}',
+                        style: const TextStyle(color: Hw.green, fontSize: 10.5)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.cat == null) return _catGrid(context);
     final q = _q.toLowerCase();
     final groups = const [('m', 'grp_m'), ('q', 'grp_q'), ('y', 'grp_y')];
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'common_tasks'))),
+      appBar: AppBar(
+        title: Text(tr(context, 'tcat_${widget.cat}'),
+            style: hwTitle(size: 18, color: taskCatColor(widget.cat!))),
+      ),
       bottomNavigationBar: _picked.isEmpty
           ? null
           : SafeArea(
@@ -456,6 +570,7 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
                     final idx = [
                       for (var i = 0; i < taskTemplates.length; i++)
                         if (taskTemplates[i].group == g.$1 &&
+                            taskTemplates[i].cat == widget.cat &&
                             (q.isEmpty ||
                                 taskTemplates[i].title.toLowerCase().contains(q) ||
                                 taskTemplates[i].detail.toLowerCase().contains(q)))

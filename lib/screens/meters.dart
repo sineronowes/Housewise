@@ -6,6 +6,7 @@ import '../logic.dart';
 import '../meter_data.dart';
 import '../meter_logic.dart';
 import '../models.dart';
+import '../theme.dart';
 import '../util.dart';
 import '../widgets.dart';
 
@@ -139,36 +140,101 @@ class _MetersTabState extends State<MetersTab> {
   Widget _meterCard(BuildContext context, MeterSummary s) {
     final no = (s.meter['meter_no'] as String?) ?? '';
     final latest = s.latest;
-    return Card(
+    final color = meterColor(s.type);
+    return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
-      child: ListTile(
-        isThreeLine: true,
-        leading: CircleAvatar(
-          backgroundColor: meterColor(s.type),
-          foregroundColor: Colors.white,
-          child: Icon(utilIcon(s.type)),
-        ),
-        title: Text(s.name),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(no.isEmpty ? tr(context, s.type) : '${tr(context, s.type)} · $no'),
-            if (latest != null)
-              Text(
-                '${plainNum(s.latestValue!)} ${s.unit} · ${prettyDate(context, latest['date'] as String)}',
-              ),
-            if (s.due)
-              Text(
-                tr(context, 'reading_due'),
-                style: TextStyle(
-                  color: Colors.orange.shade800,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-          ],
-        ),
-        trailing: TrendText(trend: s.trend, unit: s.unit),
+      decoration: glassBox(glow: color, radius: 18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
         onTap: () => _push(MeterDetailScreen(meterId: s.id)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color.lerp(color, Colors.white, 0.2)!, color],
+                      ),
+                      boxShadow: [BoxShadow(color: color.withAlpha(110), blurRadius: 10)],
+                    ),
+                    child: Icon(utilIcon(s.type), color: Colors.white, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: hwTitle(size: 16, color: Hw.cyan)),
+                        Text(
+                            no.isEmpty ? tr(context, s.type) : '${tr(context, s.type)} · $no',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Hw.muted, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                  if (s.due)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Hw.amber.withAlpha(36),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Hw.amber.withAlpha(150)),
+                      ),
+                      child: Text(tr(context, 'reading_due'),
+                          style: const TextStyle(
+                              color: Hw.amber, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (latest != null)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(plainNum(s.latestValue!),
+                        style: hwTitle(size: 24, color: Colors.white)),
+                    const SizedBox(width: 5),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Text(s.unit,
+                          style: const TextStyle(color: Hw.muted, fontSize: 13)),
+                    ),
+                    const Spacer(),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Text(prettyDate(context, latest['date'] as String),
+                          style: const TextStyle(
+                              color: Hw.purple, fontSize: 12, fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: Colors.black.withAlpha(50),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: TrendText(
+                    trend: s.trend, unit: s.unit, align: CrossAxisAlignment.start),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
