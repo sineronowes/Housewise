@@ -8,6 +8,7 @@ import '../notify.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../util.dart';
+import 'about.dart';
 import 'backup_screen.dart';
 import 'currency_screen.dart';
 
@@ -204,14 +205,14 @@ class SettingsScreen extends StatelessWidget {
             _row(Icons.lock_rounded, const Color(0xFF14B8A6), tr(context, 'privacy'),
                 tr(context, 'privacy_note'),
                 chevron: false),
+            _row(Icons.auto_awesome_rounded, const Color(0xFFF59E0B), tr(context, 'features'),
+                tr(context, 'features_sub'),
+                onTap: () => Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const FeaturesScreen()))),
             _row(Icons.info_rounded, const Color(0xFF6366F1), tr(context, 'about'),
-                'Housewise 1.0.0 · BrightPath Apps',
-                onTap: () => showAboutDialog(
-                      context: context,
-                      applicationName: 'Housewise',
-                      applicationVersion: '1.0.0',
-                      applicationLegalese: '© BrightPath Apps',
-                    )),
+                'Housewise $appVersion · BrightPath Apps',
+                onTap: () => Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const AboutScreen()))),
           ]),
         ],
       ),

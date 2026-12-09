@@ -110,12 +110,16 @@ class _BmiScreenState extends State<BmiScreen> {
     }
   }
 
-  Widget _field(TextEditingController c, String label, {String? suffix}) {
+  Widget _field(TextEditingController c, String label, {String? suffix, bool text = false}) {
     return TextField(
       controller: c,
       onChanged: (_) => setState(() {}),
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+      keyboardType: text
+          ? TextInputType.name
+          : const TextInputType.numberWithOptions(decimal: true),
+      textCapitalization: text ? TextCapitalization.words : TextCapitalization.none,
+      inputFormatters:
+          text ? null : [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
       style: const TextStyle(color: Hw.text, fontSize: 15),
       decoration: InputDecoration(
         labelText: label,
@@ -164,7 +168,7 @@ class _BmiScreenState extends State<BmiScreen> {
             }),
           ),
           const SizedBox(height: 12),
-          _field(_name, tr(context, 'bmi_name')),
+          _field(_name, tr(context, 'bmi_name'), text: true),
           const SizedBox(height: 10),
           if (_metric)
             _field(_cm, tr(context, 'height'), suffix: 'cm')

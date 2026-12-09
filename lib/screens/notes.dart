@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:record/record.dart';
 
 import 'pen_pad.dart';
+import '../urdu_keyboard.dart';
 
 import '../db.dart';
 import '../files.dart';
@@ -73,6 +74,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   final List<_ItemRow> _items = [_ItemRow('', false)];
 
   _Mode _mode = _Mode.text;
+  bool _urdu = false; // on-screen Urdu keyboard open
+  TextEditingController? _target; // field the Urdu keyboard types into
   int? _editId;
   int _color = 0;
   bool _pinned = false;
@@ -114,6 +117,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       i.text.dispose();
     }
     super.dispose();
+  }
+
+  TextEditingController? _urduTarget() {
+    final t = _target;
+    if (t == _title) return _title;
+    if (_mode == _Mode.list) {
+      if (t != null && _items.any((i) => i.text == t)) return t;
+      return _items.isEmpty ? null : _items.last.text;
+    }
+    return _body;
   }
 
   // ---------- editor ----------
@@ -350,10 +363,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             ),
         ],
       ),
-      body: ListView(
-        controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-        children: [_editor(context)],
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: _editor(context),
       ),
     );
   }
@@ -369,7 +381,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           Row(
             children: [
               _modeBtn(tr(context, 'text_note'), Icons.notes, _mode == _Mode.text,
-                  () => setState(() => _mode = _Mode.text)),
+                  () => setState(() {
+                        _mode = _Mode.text;
+                        _target = _body;
+                      })),
               const SizedBox(width: 6),
               _modeBtn(tr(context, 'list_mode'), Icons.checklist, _mode == _Mode.list,
                   () => setState(() => _mode = _Mode.list)),
@@ -382,10 +397,48 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           const SizedBox(height: 6),
           _field(_title, tr(context, 'title_optional'), minLines: 1, maxLines: 1),
           const SizedBox(height: 6),
-          if (_mode == _Mode.text)
-            _field(_body, tr(context, 'write_note_here'), minLines: 3, maxLines: 7),
-          if (_mode == _Mode.list) _listEditor(context),
+          Expanded(
+            child: _mode == _Mode.text
+                ? _field(_body, tr(context, 'write_note_here'),
+                    minLines: 1, maxLines: 1, expand: true)
+                : SingleChildScrollView(child: _listEditor(context)),
+          ),
           const SizedBox(height: 6),
+          if (app.lang == 'ur')
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Column(
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: GestureDetector(
+                      onTap: () => setState(() {
+                        _urdu = !_urdu;
+                        if (_urdu) FocusManager.instance.primaryFocus?.unfocus();
+                      }),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          color: _urdu ? Hw.cyan.withAlpha(50) : null,
+                          border: Border.all(color: Hw.cyan.withAlpha(150)),
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.keyboard, size: 16, color: Hw.cyan),
+                          const SizedBox(width: 6),
+                          Text(tr(context, 'urdu_keyboard'),
+                              style: const TextStyle(color: Hw.cyan, fontSize: 12.5)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                  if (_urdu) ...[
+                    const SizedBox(height: 6),
+                    UrduKeyboard(target: _urduTarget),
+                  ],
+                ],
+              ),
+            ),
           _colorRow(),
           ..._attachments(context),
           if (_recording)
@@ -535,13 +588,18 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   Widget _field(TextEditingController c, String hint,
-      {required int minLines, required int maxLines}) {
+      {required int minLines, required int maxLines, bool expand = false}) {
     return TextField(
       controller: c,
-      minLines: minLines,
-      maxLines: maxLines,
-      keyboardType: maxLines == 1 ? TextInputType.text : TextInputType.multiline,
-      style: const TextStyle(color: Hw.text, fontSize: 13, height: 1.25),
+      minLines: expand ? null : minLines,
+      maxLines: expand ? null : maxLines,
+      expands: expand,
+      textAlignVertical: expand ? TextAlignVertical.top : null,
+      onTap: () => _target = c,
+      keyboardType: _urdu
+          ? TextInputType.none
+          : (maxLines == 1 && !expand ? TextInputType.text : TextInputType.multiline),
+      style: const TextStyle(color: Hw.text, fontSize: 14, height: 1.3),
       decoration: InputDecoration(
         hintText: hint,
         isDense: true,
@@ -583,6 +641,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 Expanded(
                   child: TextField(
                     controller: _items[i].text,
+                    onTap: () => _target = _items[i].text,
+                    keyboardType: _urdu ? TextInputType.none : TextInputType.text,
                     style: TextStyle(
                       color: Hw.text,
                       fontSize: 13,
