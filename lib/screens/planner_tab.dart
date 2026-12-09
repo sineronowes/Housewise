@@ -19,12 +19,6 @@ class PlannerTabState extends State<PlannerTab> {
 
   void reload() => setState(() => _tick++);
 
-  Future<void> _openOrganizer() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const OrganizerScreen()));
-    if (mounted) reload();
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -44,46 +38,7 @@ class PlannerTabState extends State<PlannerTab> {
                 ),
               ),
             ),
-            InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: _openOrganizer,
-              child: Ink(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFF59E0B), Color(0xFF8B5CF6)],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                        color: Hw.violet.withAlpha(80),
-                        blurRadius: 12,
-                        offset: const Offset(0, 5)),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.event_available, color: Colors.white, size: 26),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(tr(context, 'organizer'),
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800)),
-                          Text(tr(context, 'organizer_sub'),
-                              style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right, color: Colors.white),
-                  ],
-                ),
-              ),
-            ),
+            TaskCategoryTiles(aspect: 1.4, onReturn: reload),
             const SizedBox(height: 12),
             PlannerCard(reloadTick: _tick),
           ],

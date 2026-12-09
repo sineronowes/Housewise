@@ -7,6 +7,7 @@ import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
 import '../state.dart';
+import '../theme.dart';
 import '../util.dart';
 import '../widgets.dart';
 import 'meters.dart';
@@ -22,6 +23,37 @@ String billStatus(DbRow r) {
   return 'unpaid';
 }
 
+/// Deep colour of each bill type.
+Color billColor(String t) {
+  switch (t) {
+    case 'electricity':
+      return const Color(0xFFF59E0B);
+    case 'gas':
+      return const Color(0xFFEF4444);
+    case 'water':
+      return const Color(0xFF2563EB);
+    case 'internet':
+      return const Color(0xFF0891B2);
+    case 'phone':
+      return const Color(0xFF7C3AED);
+    default:
+      return const Color(0xFF64748B);
+  }
+}
+
+Color _billStatusColor(String s) {
+  switch (s) {
+    case 'paid':
+      return const Color(0xFF22C55E);
+    case 'overdue':
+      return const Color(0xFFFF5A5F);
+    case 'due_soon':
+      return const Color(0xFFFFA726);
+    default:
+      return const Color(0xFF9AA8C4);
+  }
+}
+
 /// Utility log: bills on one tab, meter readings on the other.
 class UtilitiesScreen extends StatelessWidget {
   final int initialTab;
@@ -33,29 +65,90 @@ class UtilitiesScreen extends StatelessWidget {
       length: 2,
       initialIndex: initialTab,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(tr(context, 't_utils')),
-          actions: [
-            IconButton(
-              tooltip: tr(context, 'estimator'),
-              icon: const Icon(Icons.calculate),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const EstimatorScreen()),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 8, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GradientText(
+                        tr(context, 't_utils').toUpperCase(),
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 24,
+                          letterSpacing: app.lang == 'en' ? 1.5 : 0,
+                        ),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      tooltip: tr(context, 'estimator'),
+                      style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFF14325A)),
+                      icon: const Icon(Icons.calculate, color: Hw.cyan),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => const EstimatorScreen()),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ),
               ),
-            ),
-          ],
-          bottom: TabBar(
-            tabs: [
-              Tab(icon: const Icon(Icons.receipt_long), text: tr(context, 'bills')),
-              Tab(icon: const Icon(Icons.speed), text: tr(context, 'meters')),
+              Container(
+                margin: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: const LinearGradient(
+                      colors: [Color(0xFF0E1D3A), Color(0xFF0A1226)]),
+                  border: Border.all(color: Hw.cyan.withAlpha(70)),
+                ),
+                child: TabBar(
+                  dividerColor: Colors.transparent,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  splashBorderRadius: BorderRadius.circular(14),
+                  labelColor: Colors.white,
+                  unselectedLabelColor: Hw.muted,
+                  labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  indicator: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    gradient: const LinearGradient(
+                        colors: [Color(0xFF1D4ED8), Color(0xFF0891B2)]),
+                    boxShadow: [
+                      BoxShadow(
+                          color: const Color(0xFF0891B2).withAlpha(120),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3)),
+                    ],
+                  ),
+                  tabs: [
+                    _tabLabel(Icons.receipt_long, tr(context, 'bills')),
+                    _tabLabel(Icons.speed, tr(context, 'meters')),
+                  ],
+                ),
+              ),
+              const Expanded(child: TabBarView(children: [BillsTab(), MetersTab()])),
             ],
           ),
         ),
-        body: const TabBarView(children: [BillsTab(), MetersTab()]),
       ),
     );
   }
 }
+
+Tab _tabLabel(IconData i, String t) => Tab(
+      height: 40,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(i, size: 18),
+          const SizedBox(width: 6),
+          Flexible(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ],
+      ),
+    );
 
 class BillsTab extends StatefulWidget {
   const BillsTab({super.key});
@@ -111,36 +204,17 @@ class _BillsTabState extends State<BillsTab> {
         label: Text(tr(context, 'add_bill')),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 96),
         children: [
+          _summaryCard(context),
+          const SizedBox(height: 10),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: ChoiceChip(
-                    label: Text(tr(context, 'all')),
-                    selected: _type == null,
-                    onSelected: (_) {
-                      setState(() => _type = null);
-                      _load();
-                    },
-                  ),
-                ),
+                _chip(context, null, Icons.apps, tr(context, 'all'), Hw.cyan),
                 for (final t in utilityTypes)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: ChoiceChip(
-                      avatar: Icon(utilIcon(t), size: 18),
-                      label: Text(tr(context, t)),
-                      selected: _type == t,
-                      onSelected: (_) {
-                        setState(() => _type = t);
-                        _load();
-                      },
-                    ),
-                  ),
+                  _chip(context, t, utilIcon(t), tr(context, t), billColor(t)),
               ],
             ),
           ),
@@ -168,48 +242,230 @@ class _BillsTabState extends State<BillsTab> {
     );
   }
 
+  Widget _chip(BuildContext context, String? t, IconData icon, String label, Color c) {
+    final on = _type == t;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: GestureDetector(
+        onTap: () {
+          setState(() => _type = t);
+          _load();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: on
+                ? LinearGradient(colors: [Color.lerp(c, Colors.white, 0.15)!, c])
+                : null,
+            color: on ? null : c.withAlpha(34),
+            border: Border.all(color: on ? Colors.white54 : c.withAlpha(150)),
+            boxShadow: on
+                ? [BoxShadow(color: c.withAlpha(110), blurRadius: 10, offset: const Offset(0, 3))]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17, color: on ? Colors.white : c),
+              const SizedBox(width: 6),
+              Text(label,
+                  style: TextStyle(
+                      color: on ? Colors.white : Color.lerp(c, Colors.white, 0.5),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryCard(BuildContext context) {
+    var unpaid = 0.0, total = 0.0;
+    var open = 0;
+    for (final r in _rows) {
+      final a = (r['amount'] as num).toDouble();
+      total += a;
+      if ((r['paid'] as num).toInt() != 1) {
+        unpaid += a;
+        open++;
+      }
+    }
+    final c = _type == null ? const Color(0xFF1D4ED8) : billColor(_type!);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color.lerp(c, Colors.black, 0.15)!, Color.lerp(c, Colors.black, 0.7)!],
+        ),
+        border: Border.all(color: Colors.white.withAlpha(40)),
+        boxShadow: [BoxShadow(color: c.withAlpha(90), blurRadius: 14, offset: const Offset(0, 6))],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr(context, 'unpaid'),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                const SizedBox(height: 2),
+                Text(money(unpaid),
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                Text('$open / ${_rows.length}',
+                    style: const TextStyle(color: Colors.white60, fontSize: 11.5)),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(tr(context, 'total'),
+                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              Text(money(total),
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _billTile(BuildContext context, int i) {
     final r = _rows[i];
     final type = r['type'] as String;
     final status = billStatus(r);
+    final c = billColor(type);
+    final sc = _billStatusColor(status);
     final units = (r['units'] as num?)?.toDouble();
     final due = r['due'] as String?;
     final change = _change(i);
     final lines = <String>[];
     if (units != null) lines.add('${plainNum(units)} ${tr(context, 'units')}');
     if (due != null) lines.add('${tr(context, 'due')}: ${prettyDate(context, due)}');
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ListTile(
-        isThreeLine: true,
-        leading: CircleAvatar(child: Icon(utilIcon(type))),
-        title: Text('${tr(context, type)} · ${monthLabel(context, r['month'] as String)}'),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (lines.isNotEmpty) Text(lines.join(' · ')),
-            if (change != null)
-              Text(
-                '${change >= 0 ? '▲' : '▼'} ${change.abs().toStringAsFixed(0)}% ${tr(context, 'vs_prev')}',
-                style: TextStyle(
-                  color: change > 0 ? expenseColor(context) : incomeColor(context),
-                ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => _edit(r),
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.alphaBlend(c.withAlpha(70), const Color(0xFF0B1424)),
+                  Color.alphaBlend(c.withAlpha(22), const Color(0xFF070D1A)),
+                ],
               ),
-          ],
-        ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(money((r['amount'] as num).toDouble()),
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text(
-              tr(context, status),
-              style: TextStyle(color: statusColor(context, status), fontSize: 12),
+              border: Border.all(color: c.withAlpha(150)),
+              boxShadow: [
+                BoxShadow(color: c.withAlpha(50), blurRadius: 10, offset: const Offset(0, 4)),
+              ],
             ),
-          ],
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  Container(
+                    width: 6,
+                    decoration: BoxDecoration(
+                      color: c,
+                      borderRadius: const BorderRadiusDirectional.horizontal(
+                          start: Radius.circular(18)),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+                    child: Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color.lerp(c, Colors.white, 0.25)!, c],
+                        ),
+                        boxShadow: [
+                          BoxShadow(color: c.withAlpha(110), blurRadius: 8, offset: const Offset(0, 3)),
+                        ],
+                      ),
+                      child: Icon(utilIcon(type), color: Colors.white, size: 24),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(tr(context, type),
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 16)),
+                          Text(monthLabel(context, r['month'] as String),
+                              style: TextStyle(
+                                  color: Color.lerp(c, Colors.white, 0.6), fontSize: 12.5)),
+                          if (lines.isNotEmpty)
+                            Text(lines.join(' · '),
+                                style: const TextStyle(color: Hw.muted, fontSize: 11.5)),
+                          if (change != null)
+                            Text(
+                              '${change >= 0 ? '▲' : '▼'} ${change.abs().toStringAsFixed(0)}% ${tr(context, 'vs_prev')}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: change > 0
+                                    ? const Color(0xFFFF7A7A)
+                                    : const Color(0xFF4ADE80),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 12, start: 6),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(money((r['amount'] as num).toDouble()),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16)),
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: sc.withAlpha(40),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: sc),
+                          ),
+                          child: Text(tr(context, status),
+                              style: TextStyle(
+                                  color: sc, fontSize: 11, fontWeight: FontWeight.w800)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
-        onTap: () => _edit(r),
       ),
     );
   }

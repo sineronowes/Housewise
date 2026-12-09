@@ -168,6 +168,167 @@ const List<String> _repeatKeys = [
   'once', 'weekly', 'biweekly', 'monthly', 'm3', 'm6', 'yearly', 'y2', 'custom'
 ];
 
+/// The coloured category tiles (plus the Custom tile). Tap one to open its tasks.
+class TaskCategoryTiles extends StatefulWidget {
+  final double aspect;
+  final VoidCallback? onReturn;
+  const TaskCategoryTiles({super.key, this.aspect = 1.15, this.onReturn});
+
+  @override
+  State<TaskCategoryTiles> createState() => _TaskCategoryTilesState();
+}
+
+class _TaskCategoryTilesState extends State<TaskCategoryTiles> {
+  Set<String> _have = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHave();
+  }
+
+  Future<void> _loadHave() async {
+    final t = await loadTasks();
+    if (!mounted) return;
+    setState(() => _have = {for (final x in t) x.title.toLowerCase()});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 12,
+      crossAxisSpacing: 12,
+      childAspectRatio: widget.aspect,
+      children: [
+        for (final c in taskCats) _catTile(context, c),
+        _customTile(context),
+      ],
+    );
+  }
+
+  Widget _customTile(BuildContext context) {
+    final color = taskCatColor('custom');
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () async {
+        await Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => const MyTasksScreen()));
+        _loadHave();
+        widget.onReturn?.call();
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          color: Color.alphaBlend(color.withAlpha(46), const Color(0xFF0B1424)),
+          border: Border.all(color: color.withAlpha(140), width: 1.2),
+          boxShadow: [
+            BoxShadow(color: color.withAlpha(60), blurRadius: 12, offset: const Offset(0, 5)),
+          ],
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+              ),
+              child: Text(tr(context, 'tcat_custom'),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.edit_note, size: 36, color: Colors.white),
+                  const SizedBox(height: 6),
+                  Text(tr(context, 'custom_sub'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          color: Color.lerp(color, Colors.white, 0.6),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _catTile(BuildContext context, String c) {
+    final color = taskCatColor(c);
+    final total = taskTemplates.where((t) => t.cat == c).length;
+    final added = taskTemplates
+        .where((t) => t.cat == c && _have.contains(t.title.toLowerCase()))
+        .length;
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () async {
+        await Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => CommonTasksScreen(cat: c)));
+        _loadHave();
+        widget.onReturn?.call();
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          color: Color.alphaBlend(color.withAlpha(46), const Color(0xFF0B1424)),
+          border: Border.all(color: color.withAlpha(140), width: 1.2),
+          boxShadow: [
+            BoxShadow(color: color.withAlpha(60), blurRadius: 12, offset: const Offset(0, 5)),
+          ],
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+              ),
+              child: Text(tr(context, 'tcat_$c'),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(taskIcon(c), size: 34, color: Colors.white),
+                  const SizedBox(height: 6),
+                  Text('$total ${tr(context, 'tasks_word')}',
+                      style: TextStyle(
+                          color: Color.lerp(color, Colors.white, 0.6),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700)),
+                  if (added > 0)
+                    Text('$added ${tr(context, 'already_added')}',
+                        style: const TextStyle(color: Hw.green, fontSize: 10.5)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+}
+
 /// Chips to choose how often a task repeats (weekly, monthly, yearly or custom).
 class RepeatPicker extends StatefulWidget {
   final int every;
@@ -439,132 +600,8 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
             child: Text(tr(context, 'pick_category'),
                 style: const TextStyle(color: Hw.purple, fontSize: 12)),
           ),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.15,
-            children: [
-              for (final c in taskCats) _catTile(context, c),
-              _customTile(context),
-            ],
-          ),
+          const TaskCategoryTiles(),
         ],
-      ),
-    );
-  }
-
-  Widget _customTile(BuildContext context) {
-    final color = taskCatColor('custom');
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: () => Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => const MyTasksScreen())),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          color: Color.alphaBlend(color.withAlpha(46), const Color(0xFF0B1424)),
-          border: Border.all(color: color.withAlpha(140), width: 1.2),
-          boxShadow: [
-            BoxShadow(color: color.withAlpha(60), blurRadius: 12, offset: const Offset(0, 5)),
-          ],
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
-              ),
-              child: Text(tr(context, 'tcat_custom'),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.edit_note, size: 36, color: Colors.white),
-                  const SizedBox(height: 6),
-                  Text(tr(context, 'custom_sub'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          color: Color.lerp(color, Colors.white, 0.6),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _catTile(BuildContext context, String c) {
-    final color = taskCatColor(c);
-    final total = taskTemplates.where((t) => t.cat == c).length;
-    final added = taskTemplates
-        .where((t) => t.cat == c && _have.contains(t.title.toLowerCase()))
-        .length;
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: () async {
-        await Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => CommonTasksScreen(cat: c)));
-        _loadHave();
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          color: Color.alphaBlend(color.withAlpha(46), const Color(0xFF0B1424)),
-          border: Border.all(color: color.withAlpha(140), width: 1.2),
-          boxShadow: [
-            BoxShadow(color: color.withAlpha(60), blurRadius: 12, offset: const Offset(0, 5)),
-          ],
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
-              ),
-              child: Text(tr(context, 'tcat_$c'),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(taskIcon(c), size: 34, color: Colors.white),
-                  const SizedBox(height: 6),
-                  Text('$total ${tr(context, 'tasks_word')}',
-                      style: TextStyle(
-                          color: Color.lerp(color, Colors.white, 0.6),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700)),
-                  if (added > 0)
-                    Text('$added ${tr(context, 'already_added')}',
-                        style: const TextStyle(color: Hw.green, fontSize: 10.5)),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

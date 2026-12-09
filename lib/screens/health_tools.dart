@@ -659,7 +659,7 @@ class _PeriodScreenState extends State<PeriodScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFFEC4899),
+        backgroundColor: _rose,
         foregroundColor: Colors.white,
         onPressed: _log,
         icon: const Icon(Icons.water_drop),
@@ -676,24 +676,34 @@ class _PeriodScreenState extends State<PeriodScreen> {
                 const SizedBox(height: 8),
                 _legend(),
                 if (_rows.isNotEmpty) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   Text(tr(context, 'period_history'),
-                      style: hwTitle(size: 14, color: Hw.gold)),
-                  const SizedBox(height: 4),
+                      style: hwTitle(size: 15, color: const Color(0xFFE8C98A))),
+                  const SizedBox(height: 6),
                   for (final r in _rows.reversed.take(12))
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.water_drop, color: Color(0xFFEC4899), size: 20),
-                      title: Text(prettyDate(context, r['start'] as String),
-                          style: const TextStyle(color: Hw.text)),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.close, size: 18, color: Hw.iconWhite),
-                        onPressed: () async {
-                          await Db.deletePeriod((r['id'] as num).toInt());
-                          _load();
-                        },
+                    Container(
+                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        color: const Color(0xFF1C2540),
+                        border: Border.all(color: Colors.white.withAlpha(24)),
                       ),
+                      child: Row(children: [
+                        const Icon(Icons.water_drop, color: _rose, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(prettyDate(context, r['start'] as String),
+                              style: const TextStyle(color: Hw.text, fontSize: 15)),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 18, color: Colors.white54),
+                          onPressed: () async {
+                            await Db.deletePeriod((r['id'] as num).toInt());
+                            _load();
+                          },
+                        ),
+                      ]),
                     ),
                 ],
                 const SizedBox(height: 12),
@@ -704,13 +714,34 @@ class _PeriodScreenState extends State<PeriodScreen> {
     );
   }
 
+  static const Color _rose = Color(0xFFF0708E);
+  static const Color _teal = Color(0xFF3FB9A2);
+
   Widget _summary(BuildContext context) {
+    BoxDecoration card() => BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF3A2A5C), Color(0xFF241B3F), Color(0xFF1A2540)],
+          ),
+          border: Border.all(color: Colors.white.withAlpha(50)),
+          boxShadow: [
+            BoxShadow(color: _rose.withAlpha(60), blurRadius: 18, offset: const Offset(0, 8)),
+          ],
+        );
     if (_starts.isEmpty) {
-      return GlassCard(
-        glow: const Color(0xFFEC4899),
-        padding: const EdgeInsets.all(14),
-        child: Text(tr(context, 'period_empty'),
-            style: const TextStyle(color: Hw.text, fontSize: 14, height: 1.4)),
+      return Container(
+        decoration: card(),
+        padding: const EdgeInsets.all(16),
+        child: Row(children: [
+          const Icon(Icons.water_drop, color: _rose, size: 30),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(tr(context, 'period_empty'),
+                style: const TextStyle(color: Hw.text, fontSize: 14, height: 1.4)),
+          ),
+        ]),
       );
     }
     final today = dateOnly(DateTime.now());
@@ -729,49 +760,70 @@ class _PeriodScreenState extends State<PeriodScreen> {
     Widget cell(String label, String value, Color c) => Expanded(
           child: Container(
             margin: const EdgeInsetsDirectional.only(end: 8),
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: c.withAlpha(24),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: c.withAlpha(110)),
+              color: Colors.white.withAlpha(22),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withAlpha(28)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(color: Hw.purple, fontSize: 10.5)),
+                Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
                 const SizedBox(height: 3),
                 Text(value,
-                    style: TextStyle(color: c, fontSize: 13, fontWeight: FontWeight.w800)),
+                    style: TextStyle(color: c, fontSize: 15, fontWeight: FontWeight.w800)),
               ],
             ),
           ),
         );
 
-    return GlassCard(
-      glow: const Color(0xFFEC4899),
-      padding: const EdgeInsets.all(12),
+    return Container(
+      decoration: card(),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
             Text('${tr(context, 'cycle_day')} ${day > 0 ? day : '-'}',
-                style: hwTitle(size: 20, color: Colors.white)),
+                style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800)),
+            const SizedBox(width: 6),
+            const Icon(Icons.water_drop, color: _rose, size: 26),
             const Spacer(),
-            Text('${tr(context, 'cycle_length')}: $_cycle',
-                style: const TextStyle(color: Hw.muted, fontSize: 11.5)),
+            Flexible(
+              child: Text('${tr(context, 'cycle_length')}: $_cycle',
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+            ),
           ]),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Row(children: [
             cell(
                 tr(context, 'next_period'),
                 inDays <= 0 ? tr(context, 'today') : '${tr(context, 'in_days')} $inDays',
-                const Color(0xFFEC4899)),
-            cell(tr(context, 'ovulation'), d(ov), _bmiGreen),
+                const Color(0xFFFF8FA8)),
+            cell(tr(context, 'ovulation'), d(ov), const Color(0xFF6FE3C7)),
           ]),
-          const SizedBox(height: 8),
-          Text(
-              '${tr(context, 'fertile_window')}: ${d(ov.subtract(const Duration(days: 5)))} – ${d(ov.add(const Duration(days: 1)))}',
-              style: const TextStyle(color: Hw.cyan, fontSize: 12.5)),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(
+                colors: [_teal.withAlpha(90), const Color(0xFF3B82F6).withAlpha(90)],
+              ),
+              border: Border.all(color: _teal.withAlpha(120)),
+            ),
+            child: Text(
+                '${tr(context, 'fertile_window')}: ${d(ov.subtract(const Duration(days: 5)))} – ${d(ov.add(const Duration(days: 1)))}',
+                style: const TextStyle(
+                    color: Color(0xFF9FF3E0), fontSize: 12.5, fontWeight: FontWeight.w700)),
+          ),
         ],
       ),
     );
@@ -784,47 +836,61 @@ class _PeriodScreenState extends State<PeriodScreen> {
     final rows = ((offset + days) / 7).ceil();
     final today = dateOnly(DateTime.now());
     Widget cell(int n) {
-      if (n < 1 || n > days) return const Expanded(child: SizedBox(height: 38));
+      if (n < 1 || n > days) return const Expanded(child: SizedBox(height: 44));
       final d = DateTime(first.year, first.month, n);
       final m = _mark(d);
       Color? fill;
       Color? border;
+      Color? glow;
       if (m.period) {
-        fill = const Color(0xFFEC4899);
+        fill = _rose.withAlpha(235);
+        glow = _rose;
       } else if (m.fertile) {
-        fill = _bmiGreen.withAlpha(60);
+        fill = _teal.withAlpha(150);
+        glow = _teal;
       }
-      if (m.predicted) border = const Color(0xFFEC4899);
-      if (m.ovulation) border = _bmiGreen;
+      if (m.predicted) border = _rose;
+      if (m.ovulation) {
+        border = const Color(0xFF7CF5C8);
+        glow = _teal;
+      }
       final isToday = d == today;
+      if (isToday && border == null) border = Colors.white;
       return Expanded(
-        child: Container(
-          height: 36,
-          margin: const EdgeInsets.all(1.5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: fill,
-            border: Border.all(
-              color: border ?? (isToday ? Hw.gold : Colors.transparent),
-              width: border != null || isToday ? 1.6 : 0,
+        child: Center(
+          child: Container(
+            width: 38,
+            height: 38,
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: fill,
+              border: border == null ? null : Border.all(color: border, width: 2),
+              boxShadow: glow == null
+                  ? null
+                  : [BoxShadow(color: glow.withAlpha(120), blurRadius: 10, spreadRadius: 0.5)],
             ),
+            alignment: Alignment.center,
+            child: Text('$n',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: isToday || m.period ? FontWeight.w800 : FontWeight.w500,
+                    fontSize: 14)),
           ),
-          alignment: Alignment.center,
-          child: Text('$n',
-              style: TextStyle(
-                  color: m.period ? Colors.white : (isToday ? Hw.gold : Hw.text),
-                  fontWeight: isToday || m.period ? FontWeight.w800 : FontWeight.w500,
-                  fontSize: 13)),
         ),
       );
     }
 
     return Container(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF0B1424),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Hw.cyan.withAlpha(60)),
+        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF2A3654), Color(0xFF1C2540)],
+        ),
+        border: Border.all(color: Colors.white.withAlpha(30)),
       ),
       child: Column(
         children: [
@@ -832,25 +898,27 @@ class _PeriodScreenState extends State<PeriodScreen> {
             IconButton(
                 onPressed: () => setState(
                     () => _month = DateTime(_month.year, _month.month - 1, 1)),
-                icon: const Icon(Icons.chevron_left, color: Hw.gold)),
+                icon: const Icon(Icons.chevron_left, color: Colors.white70)),
             Expanded(
               child: Text(monthLabel(context, monthKey(_month)),
-                  textAlign: TextAlign.center, style: hwTitle(size: 15, color: Hw.text)),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
             ),
             IconButton(
                 onPressed: () => setState(
                     () => _month = DateTime(_month.year, _month.month + 1, 1)),
-                icon: const Icon(Icons.chevron_right, color: Hw.gold)),
+                icon: const Icon(Icons.chevron_right, color: Colors.white70)),
           ]),
           Row(children: [
             for (var i = 1; i <= 7; i++)
               Expanded(
                 child: Text(tr(context, 'wd$i'),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Hw.muted, fontSize: 10.5)),
+                    style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
               ),
           ]),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           for (var r = 0; r < rows; r++)
             Row(children: [for (var c = 0; c < 7; c++) cell(r * 7 + c - offset + 1)]),
         ],
@@ -878,10 +946,10 @@ class _PeriodScreenState extends State<PeriodScreen> {
     return Wrap(
       runSpacing: 4,
       children: [
-        dot(const Color(0xFFEC4899), tr(context, 'lg_period')),
-        dot(const Color(0xFFEC4899), tr(context, 'lg_predicted'), ring: true),
-        dot(_bmiGreen.withAlpha(120), tr(context, 'lg_fertile')),
-        dot(_bmiGreen, tr(context, 'ovulation'), ring: true),
+        dot(_rose, tr(context, 'lg_period')),
+        dot(_rose, tr(context, 'lg_predicted'), ring: true),
+        dot(_teal, tr(context, 'lg_fertile')),
+        dot(const Color(0xFF7CF5C8), tr(context, 'ovulation'), ring: true),
       ],
     );
   }

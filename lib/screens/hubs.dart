@@ -108,7 +108,7 @@ class HubScreen extends StatelessWidget {
 }
 
 /// Root page of the Tools tab: every tool in one two-column grid.
-Widget toolsHub() => ToolGridScreen(titleKey: 'tools', items: [
+Widget toolsHub() => ToolsScreen(items: [
       ToolItem(Icons.menu_book, Hw.violet, 't_notes', () => const NotesScreen()),
       ToolItem(Icons.calculate, Hw.cyan, 't_calc', () => const CalculatorsScreen()),
       ToolItem(Icons.swap_horiz, const Color(0xFFF59E0B), 't_conv',
