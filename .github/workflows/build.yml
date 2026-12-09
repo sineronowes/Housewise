@@ -50,7 +50,7 @@ jobs:
 
       - name: Build app bundle (for Google Play)
         if: github.event_name == 'workflow_dispatch'
-        run: flutter build appbundle --release
+        run: flutter build appbundle --release --target-platform android-arm,android-arm64
 
       - name: Sign bundle with upload key
         if: github.event_name == 'workflow_dispatch' && env.KEYSTORE_BASE64 != ''
