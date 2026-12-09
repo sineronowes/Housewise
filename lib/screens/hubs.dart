@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../tool_grid.dart';
 import 'calculators.dart';
 import 'camera_tools.dart';
 import 'converters.dart';
 import 'health_tools.dart';
 import 'notes.dart';
-import 'organizer.dart';
 import 'passwords.dart';
 import 'receipts.dart';
 import 'sensor_tools.dart';
@@ -107,33 +107,28 @@ class HubScreen extends StatelessWidget {
   }
 }
 
-/// Root pages of the Money, Tools and Vaults tabs.
-Widget toolsHub() => HubScreen(titleKey: 'tools', items: [
-      HubItem(Icons.event_available, Hw.gold, 'organizer', 'organizer_sub',
-          () => const OrganizerScreen()),
-      HubItem(Icons.menu_book, Hw.violet, 't_notes', '', () => const NotesScreen()),
-      HubItem(Icons.calculate, Hw.cyan, 't_calc', '', () => const CalculatorsScreen()),
-      HubItem(Icons.swap_horiz, Hw.amber, 't_conv', '', () => const ConvertersScreen()),
-      HubItem(Icons.favorite, const Color(0xFFEC4899), 't_health', 't_health_sub',
-          () => healthHub()),
-      HubItem(Icons.handyman, const Color(0xFF14B8A6), 't_gadgets', 't_gadgets_sub',
-          () => gadgetsHub()),
-    ]);
-
-Widget healthHub() => HubScreen(titleKey: 't_health', items: [
-      HubItem(Icons.monitor_weight, const Color(0xFF34D399), 't_bmi', 't_bmi_sub',
+/// Root page of the Tools tab: every tool in one two-column grid.
+Widget toolsHub() => ToolGridScreen(titleKey: 'tools', items: [
+      ToolItem(Icons.menu_book, Hw.violet, 't_notes', () => const NotesScreen()),
+      ToolItem(Icons.calculate, Hw.cyan, 't_calc', () => const CalculatorsScreen()),
+      ToolItem(Icons.swap_horiz, const Color(0xFFF59E0B), 't_conv',
+          () => const ConvertersScreen()),
+      ToolItem(Icons.monitor_weight, const Color(0xFF10B981), 't_bmi',
           () => const BmiScreen()),
-      HubItem(Icons.water_drop, const Color(0xFFEC4899), 't_period', 't_period_sub',
+      ToolItem(Icons.water_drop, const Color(0xFFEC4899), 't_period',
           () => const PeriodScreen()),
-    ]);
-
-Widget gadgetsHub() => HubScreen(titleKey: 't_gadgets', items: [
-      HubItem(Icons.vertical_align_center, Hw.green, 't_level', '', () => const LevelScreen()),
-      HubItem(Icons.straighten, Hw.amber, 't_ruler', '', () => const RulerScreen()),
-      HubItem(Icons.explore, Hw.red, 't_compass', '', () => const CompassScreen()),
-      HubItem(Icons.graphic_eq, Hw.cyan, 't_sound', 't_sound_sub', () => const SoundMeterScreen()),
-      HubItem(Icons.face, Hw.violet, 't_mirror', '', () => const CameraToolScreen(mirror: true)),
-      HubItem(Icons.zoom_in, Hw.gold, 't_magnifier', '', () => const CameraToolScreen(mirror: false)),
+      ToolItem(Icons.vertical_align_center, const Color(0xFF22C55E), 't_level',
+          () => const LevelScreen()),
+      ToolItem(Icons.straighten, const Color(0xFFF97316), 't_ruler',
+          () => const RulerScreen()),
+      ToolItem(Icons.explore, const Color(0xFFEF4444), 't_compass',
+          () => const CompassScreen()),
+      ToolItem(Icons.graphic_eq, const Color(0xFF3B82F6), 't_sound',
+          () => const SoundMeterScreen()),
+      ToolItem(Icons.face, const Color(0xFF8B5CF6), 't_mirror',
+          () => const CameraToolScreen(mirror: true)),
+      ToolItem(Icons.zoom_in, const Color(0xFFEAB308), 't_magnifier',
+          () => const CameraToolScreen(mirror: false)),
     ]);
 
 Widget vaultsHub() => HubScreen(titleKey: 'vaults', items: [

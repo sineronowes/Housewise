@@ -17,16 +17,21 @@ import '../state.dart';
 import '../theme.dart';
 import '../util.dart';
 
-/// Accent colour of each note (tab on the left edge), picked from the app palette.
+/// Solid colour of each note tile (the user picks one per note).
 const List<Color> noteColors = [
-  Hw.gold,
-  Hw.cyan,
-  Hw.amber,
-  Hw.green,
-  Hw.violet,
-  Color(0xFFF472B6), // rose
-  Color(0xFF60A5FA), // blue
+  Color(0xFFF9D057), // yellow
+  Color(0xFF2979FF), // blue
+  Color(0xFFE8400F), // red
+  Color(0xFF3342A8), // indigo
+  Color(0xFFBDEFA6), // mint
+  Color(0xFF8B3FD9), // purple
+  Color(0xFF0FA89B), // teal
+  Color(0xFFF06292), // pink
 ];
+
+/// Text colour that reads well on the note colour.
+Color noteInk(Color c) =>
+    c.computeLuminance() > 0.55 ? const Color(0xFF1A1405) : Colors.white;
 
 const Color _panelBg = Color(0xFF050912);
 enum _Mode { text, list }
@@ -370,6 +375,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   () => setState(() => _mode = _Mode.list)),
               const SizedBox(width: 6),
               _modeBtn(tr(context, 'pen'), Icons.edit, false, _openPad),
+              const SizedBox(width: 6),
+              _attachBtn(context),
             ],
           ),
           const SizedBox(height: 6),
@@ -381,48 +388,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           const SizedBox(height: 6),
           _colorRow(),
           ..._attachments(context),
-          const SizedBox(height: 4),
-          Text(tr(context, 'add_to_note'),
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.w700,
-                color: Hw.cyan,
-                fontSize: 10.5,
-                letterSpacing: app.lang == 'en' ? 1 : 0,
-              )),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: _GelButton(
-                  label: tr(context, 'voice'),
-                  icon: _recording ? Icons.stop_circle : Icons.mic,
-                  colors: _recording
-                      ? const [Color(0xFFFF8A8A), Color(0xFFE23B3B)]
-                      : const [Color(0xFFFFC46B), Color(0xFFF08A1C)],
-                  onTap: _toggleRecord,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _GelButton(
-                  label: tr(context, 'photo'),
-                  icon: Icons.photo_camera,
-                  colors: const [Color(0xFFFFEFA8), Color(0xFFF2C94C)],
-                  onTap: () => _pick(ImageSource.camera),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _GelButton(
-                  label: tr(context, 'gallery'),
-                  icon: Icons.image,
-                  colors: const [Color(0xFF9BEBFF), Color(0xFF1FB8DC)],
-                  onTap: () => _pick(ImageSource.gallery),
-                ),
-              ),
-            ],
-          ),
           if (_recording)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -465,11 +430,65 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
   }
 
+  Widget _attachBtn(BuildContext context) {
+    return Expanded(
+      child: PopupMenuButton<String>(
+        tooltip: tr(context, 'attach'),
+        padding: EdgeInsets.zero,
+        position: PopupMenuPosition.under,
+        onSelected: (v) {
+          if (v == 'voice') {
+            _toggleRecord();
+          } else if (v == 'photo') {
+            _pick(ImageSource.camera);
+          } else {
+            _pick(ImageSource.gallery);
+          }
+        },
+        itemBuilder: (_) => [
+          PopupMenuItem<String>(
+            value: 'voice',
+            child: Row(children: [
+              Icon(_recording ? Icons.stop_circle : Icons.mic,
+                  color: _recording ? Hw.red : const Color(0xFFF08A1C), size: 20),
+              const SizedBox(width: 10),
+              Text(_recording ? tr(context, 'stop') : tr(context, 'voice')),
+            ]),
+          ),
+          PopupMenuItem<String>(
+            value: 'photo',
+            child: Row(children: [
+              const Icon(Icons.photo_camera, color: Hw.gold, size: 20),
+              const SizedBox(width: 10),
+              Text(tr(context, 'photo')),
+            ]),
+          ),
+          PopupMenuItem<String>(
+            value: 'gallery',
+            child: Row(children: [
+              const Icon(Icons.image, color: Hw.cyan, size: 20),
+              const SizedBox(width: 10),
+              Text(tr(context, 'gallery')),
+            ]),
+          ),
+        ],
+        child: _face(tr(context, 'attach'), Icons.attach_file, _recording),
+      ),
+    );
+  }
+
   Widget _modeBtn(String label, IconData icon, bool on, VoidCallback onTap) {
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
-        child: AnimatedContainer(
+        child: _face(label, icon, on),
+      ),
+    );
+  }
+
+  Widget _face(String label, IconData icon, bool on) {
+    return Builder(builder: (_) {
+      return AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 5),
           decoration: BoxDecoration(
@@ -511,9 +530,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               ),
             ],
           ),
-        ),
-      ),
-    );
+        );
+    });
   }
 
   Widget _field(TextEditingController c, String hint,
@@ -612,9 +630,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           GestureDetector(
             onTap: () => setState(() => _color = i),
             child: Container(
-              width: 16,
-              height: 16,
-              margin: const EdgeInsetsDirectional.only(end: 7),
+              width: 20,
+              height: 20,
+              margin: const EdgeInsetsDirectional.only(end: 8),
               decoration: BoxDecoration(
                 color: noteColors[i],
                 shape: BoxShape.circle,
@@ -874,6 +892,14 @@ class _NotesScreenState extends State<NotesScreen> {
     if (mounted) _load();
   }
 
+  Future<void> _togglePin(DbRow n) async {
+    final pinned = (n['pinned'] as num).toInt() == 1;
+    final d = Map<String, Object?>.from(n);
+    d['pinned'] = pinned ? 0 : 1;
+    await Db.saveNote(d);
+    if (mounted) _load();
+  }
+
   String _preview(DbRow n) {
     final body = (n['body'] as String?) ?? '';
     if ((n['is_list'] as num).toInt() == 1) {
@@ -992,46 +1018,55 @@ class _NotesScreenState extends State<NotesScreen> {
 
     final thumb = s('drawing') ?? s('image');
     final hasAudio = s('audio') != null;
-    final base = Color.alphaBlend(color.withAlpha(44), const Color(0xFF0B1424));
+    final ink = noteInk(color);
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         onTap: () => _open(n),
         onLongPress: () => _menu(n),
         child: Ink(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
+          padding: const EdgeInsets.fromLTRB(12, 10, 6, 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [base, Color.alphaBlend(color.withAlpha(18), const Color(0xFF070D1A))],
-            ),
-            border: Border.all(color: color.withAlpha(130), width: 1.1),
+            borderRadius: BorderRadius.circular(16),
+            color: color,
             boxShadow: [
               BoxShadow(
-                  color: Colors.black.withAlpha(140),
-                  blurRadius: 8,
-                  offset: const Offset(0, 4)),
+                  color: color.withAlpha(70), blurRadius: 10, offset: const Offset(0, 4)),
             ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Text(
-                      title.isEmpty
-                          ? (isList ? tr(context, 'new_list') : tr(context, 'new_note'))
-                          : title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: hwTitle(size: 14),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        title.isEmpty
+                            ? (isList ? tr(context, 'new_list') : tr(context, 'new_note'))
+                            : title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: ink,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            height: 1.2),
+                      ),
                     ),
                   ),
-                  if (pinned) Icon(Icons.push_pin, size: 14, color: color),
+                  InkResponse(
+                    radius: 18,
+                    onTap: () => _togglePin(n),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                          size: 18, color: pinned ? ink : ink.withAlpha(150)),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
@@ -1047,7 +1082,8 @@ class _NotesScreenState extends State<NotesScreen> {
                       )
                     : Text(preview,
                         overflow: TextOverflow.fade,
-                        style: const TextStyle(color: Hw.muted, fontSize: 12, height: 1.35)),
+                        style: TextStyle(
+                            color: ink.withAlpha(215), fontSize: 12.5, height: 1.35)),
               ),
               const SizedBox(height: 4),
               Row(
@@ -1057,14 +1093,17 @@ class _NotesScreenState extends State<NotesScreen> {
                       updated == null ? '' : prettyDate(context, isoDate(updated)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Hw.purple, fontSize: 11, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                          color: ink.withAlpha(190),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600),
                     ),
                   ),
-                  if (isList) Icon(Icons.checklist, size: 14, color: color),
-                  if (hasAudio) Icon(Icons.mic, size: 14, color: color),
+                  if (isList) Icon(Icons.checklist, size: 14, color: ink),
+                  if (hasAudio) Icon(Icons.mic, size: 14, color: ink),
                   if (thumb != null && preview.isNotEmpty)
-                    Icon(Icons.image, size: 14, color: color),
+                    Icon(Icons.image, size: 14, color: ink),
+                  const SizedBox(width: 4),
                 ],
               ),
             ],
@@ -1132,6 +1171,19 @@ class _NoteViewScreenState extends State<NoteViewScreen> {
       MaterialPageRoute<bool>(builder: (_) => NoteEditorScreen(note: _n)),
     );
     if (mounted) _load();
+  }
+
+  /// Tick or untick a list item right in the reading view.
+  Future<void> _tick(int i) async {
+    final n = _n;
+    if (n == null) return;
+    final items = _decodeItems((n['body'] as String?) ?? '');
+    if (i < 0 || i >= items.length) return;
+    items[i]['d'] = items[i]['d'] != true;
+    final d = Map<String, Object?>.from(n);
+    d['body'] = jsonEncode(items);
+    await Db.saveNote(d);
+    if (mounted) setState(() => _n = d);
   }
 
   Future<void> _delete() async {
@@ -1251,30 +1303,39 @@ class _NoteViewScreenState extends State<NoteViewScreen> {
             ),
           const SizedBox(height: 14),
           if (isList)
-            for (final e in _decodeItems(body))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                        e['d'] == true
-                            ? Icons.check_box_rounded
-                            : Icons.check_box_outline_blank_rounded,
-                        size: 20,
-                        color: e['d'] == true ? Hw.green : Hw.cyan),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text('${e['t']}',
-                          style: TextStyle(
-                            color: e['d'] == true ? Hw.muted : Hw.text,
-                            fontSize: 15,
-                            height: 1.35,
-                            decoration:
-                                e['d'] == true ? TextDecoration.lineThrough : null,
-                          )),
-                    ),
-                  ],
+            for (final entry in _decodeItems(body).asMap().entries)
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _tick(entry.key),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 160),
+                        child: Icon(
+                            entry.value['d'] == true
+                                ? Icons.check_box_rounded
+                                : Icons.check_box_outline_blank_rounded,
+                            key: ValueKey<bool>(entry.value['d'] == true),
+                            size: 24,
+                            color: entry.value['d'] == true ? Hw.green : Hw.cyan),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text('${entry.value['t']}',
+                            style: TextStyle(
+                              color: entry.value['d'] == true ? Hw.muted : Hw.text,
+                              fontSize: 16,
+                              height: 1.3,
+                              decoration: entry.value['d'] == true
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            )),
+                      ),
+                    ],
+                  ),
                 ),
               )
           else if (body.isNotEmpty)

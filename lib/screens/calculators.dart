@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../logic.dart';
 import '../state.dart';
+import '../tool_grid.dart';
 import '../util.dart';
 import '../widgets.dart';
 
@@ -11,33 +12,18 @@ class CalculatorsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = <(IconData, String, Widget)>[
-      (Icons.dialpad, tr(context, 'c_standard'), const StandardCalcScreen()),
-      (Icons.percent, tr(context, 'c_percent'), const PercentCalcScreen()),
-      (Icons.account_balance, tr(context, 'c_loan'), const LoanCalcScreen()),
-      (Icons.volunteer_activism, tr(context, 'c_zakat'), const ZakatCalcScreen()),
-      (Icons.local_offer, tr(context, 'c_discount'), const DiscountCalcScreen()),
-    ];
-    return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 't_calc'))),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          for (final it in items)
-            Card(
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                leading: Icon(it.$1, size: 32),
-                title: Text(it.$2, style: Theme.of(context).textTheme.titleMedium),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => it.$3),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
+    return ToolGridScreen(titleKey: 't_calc', items: [
+      ToolItem(Icons.dialpad, const Color(0xFF3B82F6), 'c_standard',
+          () => const StandardCalcScreen()),
+      ToolItem(Icons.percent, const Color(0xFFF59E0B), 'c_percent',
+          () => const PercentCalcScreen()),
+      ToolItem(Icons.account_balance, const Color(0xFF8B5CF6), 'c_loan',
+          () => const LoanCalcScreen()),
+      ToolItem(Icons.volunteer_activism, const Color(0xFF10B981), 'c_zakat',
+          () => const ZakatCalcScreen()),
+      ToolItem(Icons.local_offer, const Color(0xFFEC4899), 'c_discount',
+          () => const DiscountCalcScreen()),
+    ]);
   }
 }
 

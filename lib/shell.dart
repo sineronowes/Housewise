@@ -9,6 +9,7 @@ import 'notify.dart';
 import 'screens/expenses.dart';
 import 'screens/home.dart';
 import 'screens/hubs.dart';
+import 'screens/planner_tab.dart';
 import 'screens/settings.dart';
 import 'screens/utilities.dart';
 import 'theme.dart';
@@ -23,18 +24,20 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
-  static const int _count = 6;
+  static const int _count = 7;
   int _index = 0;
   final List<GlobalKey<NavigatorState>> _keys =
       List.generate(_count, (_) => GlobalKey<NavigatorState>());
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
+  final GlobalKey<PlannerTabState> _plannerKey = GlobalKey<PlannerTabState>();
   late final List<Widget> _tabs = [
     _tab(0, HomeScreen(key: _homeKey)),
     _tab(1, const ExpensesScreen()),
     _tab(2, const UtilitiesScreen()),
-    _tab(3, toolsHub()),
-    _tab(4, vaultsHub()),
-    _tab(5, const SettingsScreen()),
+    _tab(3, PlannerTab(key: _plannerKey)),
+    _tab(4, toolsHub()),
+    _tab(5, vaultsHub()),
+    _tab(6, const SettingsScreen()),
   ];
 
   Widget _tab(int i, Widget root) => Navigator(
@@ -93,6 +96,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       setState(() => _index = i);
     }
     if (i == 0) _homeKey.currentState?.reload();
+    if (i == 3) _plannerKey.currentState?.reload();
   }
 
   void _goHome() {
@@ -141,6 +145,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         (Icons.home_rounded, Color(0xFFE8B84F), 'nav_home'),
         (Icons.account_balance_wallet_rounded, Color(0xFF2FC98B), 'nav_money'),
         (Icons.bolt_rounded, Color(0xFF35B6F0), 'nav_utils'),
+        (Icons.event_available_rounded, Color(0xFF14B8A6), 'nav_planner'),
         (Icons.handyman_rounded, Color(0xFFFF8A3D), 'tools'),
         (Icons.shield_rounded, Color(0xFF8B6BFF), 'nav_vault'),
         (Icons.settings_rounded, Color(0xFF9AA8C4), 'nav_settings'),
@@ -166,7 +171,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               ),
             ],
           ),
-          child: NavigationBar(
+          child: NavigationBarTheme(
+           data: NavigationBarThemeData(
+            labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(
+                fontSize: 10,
+                fontWeight: st.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
+                color: st.contains(WidgetState.selected) ? Hw.cyan : Hw.muted)),
+           ),
+           child: NavigationBar(
             selectedIndex: _index,
             onDestinationSelected: _select,
             indicatorColor: Colors.transparent,
@@ -180,6 +192,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   label: tr(context, d.$3),
                 ),
             ],
+           ),
           ),
         ),
       ),

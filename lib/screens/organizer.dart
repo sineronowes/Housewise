@@ -26,6 +26,8 @@ Color taskCatColor(String c) {
       return const Color(0xFFEF4444);
     case 'docs':
       return const Color(0xFF14B8A6);
+    case 'custom':
+      return const Color(0xFFF97316);
     default:
       return const Color(0xFF6366F1);
   }
@@ -38,14 +40,22 @@ String repeatText(BuildContext context, int every, String unit) {
 }
 
 /// All regular tasks, with buttons to add from the common list or create a custom one.
-class OrganizerScreen extends StatefulWidget {
+class OrganizerScreen extends StatelessWidget {
   const OrganizerScreen({super.key});
 
   @override
-  State<OrganizerScreen> createState() => _OrganizerScreenState();
+  Widget build(BuildContext context) => const CommonTasksScreen();
 }
 
-class _OrganizerScreenState extends State<OrganizerScreen> {
+/// The user's own (custom) tasks, with a button to add one.
+class MyTasksScreen extends StatefulWidget {
+  const MyTasksScreen({super.key});
+
+  @override
+  State<MyTasksScreen> createState() => _MyTasksScreenState();
+}
+
+class _MyTasksScreenState extends State<MyTasksScreen> {
   List<Task> _tasks = [];
   bool _loaded = false;
 
@@ -72,7 +82,8 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
   @override
   Widget build(BuildContext context) {
     final today = DateTime.now();
-    final sorted = [..._tasks];
+    final tpl = {for (final x in taskTemplates) x.title.toLowerCase()};
+    final sorted = [for (final x in _tasks) if (!tpl.contains(x.title.toLowerCase())) x];
     sorted.sort((a, b) {
       final x = nextOccurrence(a, today);
       final y = nextOccurrence(b, today);
@@ -82,32 +93,17 @@ class _OrganizerScreenState extends State<OrganizerScreen> {
       return x.compareTo(y);
     });
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'organizer'))),
+      appBar: AppBar(
+          title: Text(tr(context, 'tcat_custom'),
+              style: hwTitle(size: 18, color: taskCatColor('custom')))),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _go(const TaskEditScreen()),
+        icon: const Icon(Icons.add),
+        label: Text(tr(context, 'custom_task')),
+      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 90),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => _go(const CommonTasksScreen()),
-                  icon: const Icon(Icons.playlist_add, size: 20),
-                  label: Text(tr(context, 'common_tasks'),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: () => _go(const TaskEditScreen()),
-                  icon: const Icon(Icons.add, size: 20),
-                  label: Text(tr(context, 'custom_task'),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           if (_loaded && sorted.isEmpty)
             Padding(
               padding: const EdgeInsets.all(24),
@@ -450,9 +446,64 @@ class _CommonTasksScreenState extends State<CommonTasksScreen> {
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             childAspectRatio: 1.15,
-            children: [for (final c in taskCats) _catTile(context, c)],
+            children: [
+              for (final c in taskCats) _catTile(context, c),
+              _customTile(context),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _customTile(BuildContext context) {
+    final color = taskCatColor('custom');
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => const MyTasksScreen())),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          color: Color.alphaBlend(color.withAlpha(46), const Color(0xFF0B1424)),
+          border: Border.all(color: color.withAlpha(140), width: 1.2),
+          boxShadow: [
+            BoxShadow(color: color.withAlpha(60), blurRadius: 12, offset: const Offset(0, 5)),
+          ],
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+              ),
+              child: Text(tr(context, 'tcat_custom'),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.edit_note, size: 36, color: Colors.white),
+                  const SizedBox(height: 6),
+                  Text(tr(context, 'custom_sub'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          color: Color.lerp(color, Colors.white, 0.6),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
