@@ -39,6 +39,7 @@ android {
         getByName("release") {
             isMinifyEnabled = false
             isShrinkResources = false
+            ndk { debugSymbolLevel = "NONE" }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -63,6 +64,7 @@ android {
         release {
             minifyEnabled false
             shrinkResources false
+            ndk { debugSymbolLevel 'NONE' }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
