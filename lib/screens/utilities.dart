@@ -10,6 +10,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../util.dart';
 import '../widgets.dart';
+import 'energy.dart';
 import 'meters.dart';
 
 String billStatus(DbRow r) {
@@ -62,7 +63,7 @@ class UtilitiesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       initialIndex: initialTab,
       child: Scaffold(
         body: SafeArea(
@@ -126,10 +127,11 @@ class UtilitiesScreen extends StatelessWidget {
                   tabs: [
                     _tabLabel(Icons.receipt_long, tr(context, 'bills')),
                     _tabLabel(Icons.speed, tr(context, 'meters')),
+                    _tabLabel(Icons.insights, tr(context, 'nrg_energy')),
                   ],
                 ),
               ),
-              const Expanded(child: TabBarView(children: [BillsTab(), MetersTab()])),
+              const Expanded(child: TabBarView(children: [BillsTab(), MetersTab(), EnergyTab()])),
             ],
           ),
         ),
