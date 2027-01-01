@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../db.dart';
 import '../files.dart';
 import '../l10n.dart';
+import '../scan/parse.dart';
+import '../scan/scanner.dart';
 import '../theme.dart';
 import '../util.dart';
 import 'receipts.dart';
@@ -50,9 +52,10 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
     });
   }
 
-  Future<void> _open([DbRow? row]) async {
+  Future<void> _open([DbRow? row, bool autoScan = false]) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => WarrantyEditScreen(row: row)),
+      MaterialPageRoute<void>(
+          builder: (_) => WarrantyEditScreen(row: row, autoScan: autoScan)),
     );
     _load();
   }
@@ -65,8 +68,8 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 't_warranty'))),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _open(),
-        icon: const Icon(Icons.add),
+        onPressed: () => _open(null, true),
+        icon: const Icon(Icons.document_scanner),
         label: Text(tr(context, 'add_warranty')),
       ),
       body: ListView(
@@ -136,7 +139,8 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
 
 class WarrantyEditScreen extends StatefulWidget {
   final DbRow? row;
-  const WarrantyEditScreen({super.key, this.row});
+  final bool autoScan; // open the scanner at once
+  const WarrantyEditScreen({super.key, this.row, this.autoScan = false});
 
   @override
   State<WarrantyEditScreen> createState() => _WarrantyEditScreenState();
@@ -168,6 +172,28 @@ class _WarrantyEditScreenState extends State<WarrantyEditScreen> {
       _months = (r['months'] as num).toInt();
       _photo = r['photo'] as String?;
     }
+    if (widget.autoScan) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pick());
+    }
+  }
+
+  /// Fills empty fields from the recognised text.
+  void _fill(List<OcrLine> lines) {
+    if (lines.isEmpty) return;
+    final d = parseWarranty(lines);
+    void put(TextEditingController c, String? v) {
+      if (v != null && c.text.trim().isEmpty) c.text = v;
+    }
+
+    put(_item, d.item ?? d.brand);
+    put(_brand, d.brand);
+    put(_store, d.store);
+    put(_serial, d.serial);
+    if (widget.row == null) {
+      if (d.date != null) _purchase = d.date!;
+      if (d.months != null) _months = d.months!;
+    }
+    _error = null;
   }
 
   @override
@@ -181,12 +207,16 @@ class _WarrantyEditScreenState extends State<WarrantyEditScreen> {
   }
 
   Future<void> _pick() async {
-    final p = await choosePhoto(context, 'warranties');
-    if (p == null || !mounted) return;
-    if (_newPhoto != null) await deletePhoto(_newPhoto);
+    final r = await scan(context, folder: 'warranties');
+    if (r == null || !mounted) return;
+    final p = r.photo;
+    if (p != null && _newPhoto != null) await deletePhoto(_newPhoto);
     setState(() {
-      _newPhoto = p;
-      _photo = p;
+      if (p != null) {
+        _newPhoto = p;
+        _photo = p;
+      }
+      _fill(r.first);
     });
   }
 
@@ -335,7 +365,7 @@ class _WarrantyEditScreenState extends State<WarrantyEditScreen> {
               spacing: 8,
               runSpacing: 4,
               children: [
-                for (final m in const [3, 6, 12, 24, 36, 60])
+                for (final m in ({3, 6, 12, 24, 36, 60, _months}.toList()..sort()))
                   ChoiceChip(
                     label: Text('$m'),
                     selected: _months == m,

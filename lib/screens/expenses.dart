@@ -8,6 +8,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../util.dart';
 import '../widgets.dart';
+import 'statement.dart';
 
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
@@ -86,6 +87,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         toolbarHeight: 50,
         title: Text(tr(context, 't_money')),
         actions: [
+          IconButton(
+            tooltip: tr(context, 'stmt_title'),
+            icon: const Icon(Icons.document_scanner, color: Hw.cyan),
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const StatementScreen()),
+              );
+              _load();
+            },
+          ),
           IconButton(
             tooltip: tr(context, 'budgets'),
             icon: const Icon(Icons.savings_rounded, color: Hw.purple),

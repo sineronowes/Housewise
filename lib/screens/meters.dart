@@ -6,6 +6,8 @@ import '../logic.dart';
 import '../meter_data.dart';
 import '../meter_logic.dart';
 import '../models.dart';
+import '../scan/parse.dart';
+import '../scan/scanner.dart';
 import '../theme.dart';
 import '../util.dart';
 import '../widgets.dart';
@@ -566,6 +568,41 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
   final _value = TextEditingController();
   final _note = TextEditingController();
   String? _error;
+  List<double> _found = []; // other possible readings from the photo
+  bool _fromPhoto = false;
+
+  Future<void> _readPhoto() async {
+    final result = await scan(context, document: false);
+    if (result == null || !mounted) return;
+    final lines = result.first;
+    if (lines.isEmpty) return;
+    // Pick the meter whose number is visible in the photo.
+    final digits = lines.map((l) => l.text).join(' ').replaceAll(RegExp(r'[^0-9]'), '');
+    for (final m in _meters) {
+      final no = ((m['meter_no'] as String?) ?? '').replaceAll(RegExp(r'\D'), '');
+      if (no.length >= 5 && digits.contains(no)) _meterId = (m['id'] as num).toInt();
+    }
+    double? previous;
+    var meterNo = '';
+    if (_meterId != null) {
+      final all = await Db.readings(_meterId);
+      if (all.isNotEmpty) previous = (all.first['value'] as num).toDouble();
+      for (final m in _meters) {
+        if ((m['id'] as num).toInt() == _meterId) meterNo = (m['meter_no'] as String?) ?? '';
+      }
+    }
+    if (!mounted) return;
+    final found = meterCandidates(lines, previous: previous, meterNo: meterNo);
+    setState(() {
+      _found = found;
+      _error = found.isEmpty ? tr(context, 'scan_failed') : null;
+      if (found.isNotEmpty) {
+        _value.text = fieldNum(found.first);
+        _fromPhoto = true;
+        _date = DateTime.now();
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -658,7 +695,7 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
       'meter_id': _meterId,
       'value': v,
       'date': dateIso,
-      'source': 'manual',
+      'source': _fromPhoto ? 'photo' : 'manual',
       'note': _note.text.trim(),
     });
     if (!mounted) return;
@@ -721,9 +758,29 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
             ],
           ),
           const SizedBox(height: 16),
+          FilledButton.tonalIcon(
+            onPressed: _readPhoto,
+            icon: const Icon(Icons.document_scanner),
+            label: Text(tr(context, 'read_meter')),
+          ),
+          if (_found.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(tr(context, 'check_reading'), style: const TextStyle(color: Hw.amber)),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final v in _found)
+                  ChoiceChip(
+                    label: Text(plainNum(v)),
+                    selected: parseNum(_value.text) == v,
+                    onSelected: (_) => setState(() => _value.text = fieldNum(v)),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
           TextField(
             controller: _value,
-            autofocus: widget.row == null,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             style: const TextStyle(fontSize: 24),
             decoration: InputDecoration(

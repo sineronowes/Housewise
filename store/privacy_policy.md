@@ -1,6 +1,6 @@
 # Privacy Policy for Housewise
 
-Last updated: 6 December 2026
+Last updated: 1 January 2027
 
 Housewise ("the app") is published by BrightPath Apps.
 
@@ -12,8 +12,8 @@ The income, expenses, budgets, utility bills, meter readings, notes, bill rates 
 
 ## What the app does not do
 - It does not require an account or sign-in.
-- It does not send your data or photos anywhere. Text in meter photos is read on your phone.
-- It does not contain ads, analytics or third-party tracking.
+- It does not send your data, photos or files anywhere. Text is read on your phone using Google ML Kit, which may send Google diagnostic and usage information about the text-reading feature.
+- It does not contain ads or third-party tracking.
 - It does not access your contacts, location, microphone or files. Adding a photo opens your phone's camera app, or lets you choose a photo from your gallery; the app only receives the photo you take or choose. When you create a backup, the app hands the backup file to the share sheet you pick; it is never uploaded by the app itself.
 
 ## Your control

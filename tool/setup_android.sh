@@ -46,6 +46,8 @@ android {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
 }
 KTS
 else
@@ -70,6 +72,8 @@ android {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
+    implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
 }
 GRV
 fi
@@ -105,6 +109,13 @@ if "ScheduledNotificationReceiver" not in s:
     s = s.replace("</application>", recv + "    </application>", 1)
 open(path, "w", encoding="utf-8").write(s)
 PY
+
+# Text reading from photos and PDFs (the model comes through Google Play services)
+main_kt="$(find android/app/src/main -name MainActivity.kt)"
+cp assets_android/kotlin/MainActivity.kt "$main_kt"
+if ! grep -q "com.google.mlkit.vision.DEPENDENCIES" android/app/src/main/AndroidManifest.xml; then
+  sed -i 's#</application>#    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr"/>\n    </application>#' android/app/src/main/AndroidManifest.xml
+fi
 
 # Launcher icons (legacy + adaptive)
 cp -r assets_android/res/. android/app/src/main/res/

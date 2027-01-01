@@ -13,6 +13,22 @@ const Map<String, Map<String, String>> _strings = {
 };
 
 const Map<String, String> _en = {
+  'from_pdf': 'Choose a PDF file',
+  'reading_file': 'Reading…',
+  'read_failed': 'Could not read it. Try a clearer picture. The first use needs internet once.',
+  'pdf_locked': 'This PDF has a password. Save a copy without the password, then try again.',
+  'check_amount': 'No "Total" found. Please check this amount.',
+  'read_meter': 'Read from photo or PDF',
+  'check_reading': 'Check against the meter. Tap another number if this is wrong.',
+  'stmt_title': 'Import bank statement',
+  'stmt_help': 'Choose the statement PDF from your bank, or a clear picture of it. You can check every entry before it is added.',
+  'stmt_choose': 'Choose statement',
+  'stmt_none': 'No entries found in this file',
+  'stmt_import': 'Add selected',
+  'stmt_added': 'Entries added',
+  'stmt_unsure': 'Entries to check (money in or out)',
+  'stmt_check': 'Check: money in or out? Tap the amount to change.',
+  'stmt_duplicate': 'Already saved, so not selected',
   // general
   'app_name': 'Housewise',
   'this_month': 'This month',
@@ -665,6 +681,22 @@ const Map<String, String> _en = {
 };
 
 const Map<String, String> _ur = {
+  'from_pdf': 'PDF فائل چنیں',
+  'reading_file': 'پڑھا جا رہا ہے…',
+  'read_failed': 'پڑھا نہیں جا سکا۔ صاف تصویر سے دوبارہ کوشش کریں۔ پہلی بار انٹرنیٹ درکار ہے۔',
+  'pdf_locked': 'اس PDF پر پاسورڈ ہے۔ بغیر پاسورڈ کاپی محفوظ کر کے دوبارہ کوشش کریں۔',
+  'check_amount': '"Total" نہیں ملا۔ رقم چیک کریں۔',
+  'read_meter': 'تصویر یا PDF سے پڑھیں',
+  'check_reading': 'میٹر سے ملا کر دیکھیں۔ غلط ہو تو دوسرا نمبر چنیں۔',
+  'stmt_title': 'بینک اسٹیٹمنٹ درآمد کریں',
+  'stmt_help': 'بینک کی PDF اسٹیٹمنٹ یا اس کی صاف تصویر چنیں۔ شامل ہونے سے پہلے آپ ہر اندراج چیک کر سکتے ہیں۔',
+  'stmt_choose': 'اسٹیٹمنٹ چنیں',
+  'stmt_none': 'اس فائل میں کوئی اندراج نہیں ملا',
+  'stmt_import': 'منتخب شامل کریں',
+  'stmt_added': 'اندراجات شامل ہو گئے',
+  'stmt_unsure': 'چیک کرنے والے اندراجات',
+  'stmt_check': 'چیک کریں: رقم آئی یا گئی؟ بدلنے کے لیے رقم کو چھوئیں۔',
+  'stmt_duplicate': 'پہلے سے محفوظ ہے',
   'app_name': 'گھرداری',
   'this_month': 'اس ماہ',
   'income': 'آمدنی',

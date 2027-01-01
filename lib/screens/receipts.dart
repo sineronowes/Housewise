@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../db.dart';
 import '../files.dart';
 import '../l10n.dart';
 import '../logic.dart';
 import '../models.dart';
+import '../scan/parse.dart';
+import '../scan/scanner.dart';
 import '../theme.dart';
 import '../state.dart';
 import '../util.dart';
@@ -31,38 +32,6 @@ class PhotoViewScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-/// Camera / gallery chooser shared by the receipt and warranty vaults.
-Future<String?> choosePhoto(BuildContext context, String folder) async {
-  final source = await showModalBottomSheet<ImageSource>(
-    context: context,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.photo_camera),
-            title: Text(tr(ctx, 'scan_camera')),
-            onTap: () => Navigator.pop(ctx, ImageSource.camera),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library),
-            title: Text(tr(ctx, 'from_gallery')),
-            onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-          ),
-        ],
-      ),
-    ),
-  );
-  if (source == null || !context.mounted) return null;
-  final fail = tr(context, 'photo_failed');
-  try {
-    return await pickAndStoreImage(source, folder);
-  } catch (_) {
-    if (context.mounted) toast(context, fail);
-    return null;
   }
 }
 
@@ -93,9 +62,10 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
     });
   }
 
-  Future<void> _open([DbRow? row]) async {
+  Future<void> _open([DbRow? row, bool autoScan = false]) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => ReceiptEditScreen(row: row)),
+      MaterialPageRoute<void>(
+          builder: (_) => ReceiptEditScreen(row: row, autoScan: autoScan)),
     );
     _load();
   }
@@ -117,8 +87,8 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 't_receipts'))),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _open(),
-        icon: const Icon(Icons.add_a_photo),
+        onPressed: () => _open(null, true),
+        icon: const Icon(Icons.document_scanner),
         label: Text(tr(context, 'add_receipt')),
       ),
       body: ListView(
@@ -190,7 +160,8 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
 
 class ReceiptEditScreen extends StatefulWidget {
   final DbRow? row;
-  const ReceiptEditScreen({super.key, this.row});
+  final bool autoScan; // open the scanner at once
+  const ReceiptEditScreen({super.key, this.row, this.autoScan = false});
 
   @override
   State<ReceiptEditScreen> createState() => _ReceiptEditScreenState();
@@ -207,6 +178,7 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
   String? _photo;
   String? _newPhoto; // taken in this session, removed again if not saved
   String? _error;
+  bool _amountUnsure = false;
 
   @override
   void initState() {
@@ -224,6 +196,29 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
       final rm = r['remind'] as String?;
       if (rm != null && rm.isNotEmpty) _remind = DateTime.tryParse(rm);
     }
+    if (widget.autoScan) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pick());
+    }
+  }
+
+  /// Fills the form from the recognised text. Typed values are kept.
+  void _fill(List<OcrLine> lines) {
+    if (lines.isEmpty) return;
+    final d = parseReceipt(lines);
+    final store = d.store;
+    if (store != null) {
+      if (_title.text.trim().isEmpty) _title.text = store;
+      if (_store.text.trim().isEmpty) _store.text = store;
+    }
+    if (_amount.text.trim().isEmpty && d.total != null) {
+      _amount.text = fieldNum(d.total!);
+      _amountUnsure = !d.totalSure;
+    }
+    if (widget.row == null) {
+      if (d.date != null) _date = d.date!;
+      if (expenseCats.contains(d.category)) _cat = d.category;
+    }
+    _error = null;
   }
 
   @override
@@ -236,12 +231,16 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
   }
 
   Future<void> _pick() async {
-    final p = await choosePhoto(context, 'receipts');
-    if (p == null || !mounted) return;
-    if (_newPhoto != null) await deletePhoto(_newPhoto);
+    final r = await scan(context, folder: 'receipts');
+    if (r == null || !mounted) return;
+    final p = r.photo;
+    if (p != null && _newPhoto != null) await deletePhoto(_newPhoto);
     setState(() {
-      _newPhoto = p;
-      _photo = p;
+      if (p != null) {
+        _newPhoto = p;
+        _photo = p;
+      }
+      _fill(r.first);
     });
   }
 
@@ -382,6 +381,8 @@ class _ReceiptEditScreenState extends State<ReceiptEditScreen> {
               decoration: InputDecoration(
                 labelText: tr(context, 'amount'),
                 prefixText: '${app.currencySymbol} ',
+                helperText: _amountUnsure ? tr(context, 'check_amount') : null,
+                helperStyle: const TextStyle(color: Hw.amber),
               ),
             ),
             const SizedBox(height: 12),
