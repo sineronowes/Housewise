@@ -10,6 +10,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../util.dart';
 import 'flow_card.dart';
+import 'notes.dart';
 import 'planner_card.dart';
 import 'meters.dart';
 import 'utilities.dart';
@@ -30,6 +31,7 @@ class HomeScreenState extends State<HomeScreen> {
   double _paid = 0;
   int _billsDue = 0;
   int _warrantySoon = 0;
+  int _noteCount = 0;
   int _tick = 0;
   List<MeterSummary> _meters = [];
   int? _expanded; // which ring is open: 0 income, 1 expense, 2 utility
@@ -84,6 +86,7 @@ class HomeScreenState extends State<HomeScreen> {
     final due = await Db.dueSoonCount();
     final soon = await Db.warrantiesEndingSoon();
     final meters = await loadMeterSummaries();
+    final noteCount = (await Db.notes()).length;
     if (!mounted) return;
     setState(() {
       _income = inc;
@@ -92,6 +95,7 @@ class HomeScreenState extends State<HomeScreen> {
       _paid = paid;
       _billsDue = due;
       _warrantySoon = soon;
+      _noteCount = noteCount;
       _meters = meters;
       _incCats = incCats;
       _expCats = expCats;
@@ -202,6 +206,14 @@ class HomeScreenState extends State<HomeScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _ringTile(
+                3,
+                tr(context, 't_notes'),
+                '$_noteCount',
+                tr(context, 'quick_notes'),
+                Icons.menu_book_rounded,
+                _NotebookRingPainter(),
+              ),
               _ringTile(
                 0,
                 tr(context, 'income'),
@@ -345,7 +357,13 @@ class HomeScreenState extends State<HomeScreen> {
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => setState(() => _expanded = open ? null : i),
+        onTap: () {
+          if (i == 3) {
+            _open(const NotesScreen());
+            return;
+          }
+          setState(() => _expanded = open ? null : i);
+        },
         child: Column(
           children: [
             SizedBox(
@@ -367,7 +385,7 @@ class HomeScreenState extends State<HomeScreen> {
                   Positioned(
                     right: 0,
                     bottom: 2,
-                    child: Icon(open ? Icons.expand_less : Icons.touch_app,
+                    child: Icon(i == 3 ? Icons.chevron_right : (open ? Icons.expand_less : Icons.touch_app),
                         size: 15, color: Hw.muted),
                   ),
                 ],
@@ -714,4 +732,32 @@ class _SegmentRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SegmentRingPainter old) => old.segs != segs;
+}
+
+class _NotebookRingPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2 - 5;
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..color = Hw.gold.withAlpha(40));
+    canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r),
+        -math.pi / 2,
+        math.pi * 2,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..strokeCap = StrokeCap.round
+          ..color = Hw.gold);
+  }
+
+  @override
+  bool shouldRepaint(_NotebookRingPainter old) => false;
 }
