@@ -52,7 +52,9 @@ Future<String?> _takePhoto(bool document) async {
 
 /// Asks for camera, gallery or PDF, then reads the text. Null if cancelled.
 /// With a [folder], a private copy of the picture is kept there.
-Future<ScanResult?> scan(BuildContext context, {String? folder, bool document = true}) async {
+/// [camera] replaces the normal camera (used by the meter scanner).
+Future<ScanResult?> scan(BuildContext context,
+    {String? folder, bool document = true, Future<String?> Function()? camera}) async {
   final source = await showModalBottomSheet<_Source>(
     context: context,
     builder: (ctx) => SafeArea(
@@ -88,7 +90,7 @@ Future<ScanResult?> scan(BuildContext context, {String? folder, bool document = 
   try {
     switch (source) {
       case _Source.camera:
-        path = await _takePhoto(document);
+        path = await (camera != null ? camera() : _takePhoto(document));
       case _Source.gallery:
         final x = await ImagePicker()
             .pickImage(source: ImageSource.gallery, maxWidth: 2400, imageQuality: 90);

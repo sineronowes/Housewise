@@ -12,6 +12,9 @@ String money(double v) => '${app.currencySymbol} ${_money.format(v)}';
 
 String plainNum(double v) => _money.format(v);
 
+/// Meter readings keep three decimals (the red digits on water meters).
+String readingNum(double v) => NumberFormat('#,##0.###', 'en').format(v);
+
 /// Number with up to 6 decimals, used by the converter.
 String preciseNum(double v) {
   if (v.isNaN || v.isInfinite) return '—';

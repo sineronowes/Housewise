@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../db.dart';
+import '../files.dart';
 import '../l10n.dart';
 import '../logic.dart';
 import '../meter_data.dart';
@@ -11,6 +12,8 @@ import '../scan/scanner.dart';
 import '../theme.dart';
 import '../util.dart';
 import '../widgets.dart';
+import 'meter_camera.dart';
+import 'receipts.dart';
 
 const List<String> meterTypes = ['electricity', 'gas', 'water'];
 
@@ -75,6 +78,21 @@ class TrendText extends StatelessWidget {
     );
   }
 }
+
+/// The saved picture of the meter digits; tap to enlarge.
+Widget _strip(BuildContext context, String rel, double height) => GestureDetector(
+      onTap: () => Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => PhotoViewScreen(rel: rel))),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.file(
+          photoFile(rel),
+          height: height,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        ),
+      ),
+    );
 
 // ------------------------------------------------------------------ tab
 
@@ -206,7 +224,7 @@ class _MetersTabState extends State<MetersTab> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(plainNum(s.latestValue!),
+                    Text(readingNum(s.latestValue!),
                         style: hwTitle(size: 24, color: Colors.white)),
                     const SizedBox(width: 5),
                     Padding(
@@ -359,7 +377,7 @@ class _MeterDetailScreenState extends State<MeterDetailScreen> {
                     resultRow(
                       context,
                       tr(context, 'latest'),
-                      '${plainNum((_rows.first['value'] as num).toDouble())} $unit',
+                      '${readingNum((_rows.first['value'] as num).toDouble())} $unit',
                       big: true,
                     ),
                   const SizedBox(height: 4),
@@ -391,15 +409,26 @@ class _MeterDetailScreenState extends State<MeterDetailScreen> {
     if (i + 1 < _rows.length) {
       final prev = (_rows[i + 1]['value'] as num).toDouble();
       final d = value - prev;
-      if (d >= 0) sub += ' · +${plainNum(d)} $unit';
+      if (d >= 0) sub += ' · +${readingNum(d)} $unit';
     }
+    final photo = r['photo'] as String?;
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ListTile(
-        leading: const Icon(Icons.edit_note),
-        title: Text('${plainNum(value)} $unit', style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(sub),
-        onTap: () => _push(ReadingEditScreen(row: r)),
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.edit_note),
+            title: Text('${readingNum(value)} $unit',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(sub),
+            onTap: () => _push(ReadingEditScreen(row: r)),
+          ),
+          if (photo != null && photo.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: _strip(context, photo, 64),
+            ),
+        ],
       ),
     );
   }
@@ -554,8 +583,9 @@ class _MeterEditScreenState extends State<MeterEditScreen> {
 class ReadingEditScreen extends StatefulWidget {
   final DbRow? row;
   final int? meterId;
+  final bool autoScan;
 
-  const ReadingEditScreen({super.key, this.row, this.meterId});
+  const ReadingEditScreen({super.key, this.row, this.meterId, this.autoScan = false});
 
   @override
   State<ReadingEditScreen> createState() => _ReadingEditScreenState();
@@ -570,10 +600,26 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
   String? _error;
   List<double> _found = []; // other possible readings from the photo
   bool _fromPhoto = false;
+  String? _photo; // saved digit strip or picture
+  String? _newPhoto; // removed again if not saved
 
   Future<void> _readPhoto() async {
-    final result = await scan(context, document: false);
+    MeterShot? shot;
+    final result = await scan(context, folder: 'meter_photos', document: false, camera: () async {
+      shot = await Navigator.of(context).push<MeterShot>(
+        MaterialPageRoute<MeterShot>(builder: (_) => const MeterCameraScreen()),
+      );
+      return shot?.path;
+    });
     if (result == null || !mounted) return;
+    if (result.photo != null) {
+      await deletePhoto(_newPhoto);
+      if (!mounted) return;
+      setState(() {
+        _photo = result.photo;
+        _newPhoto = result.photo;
+      });
+    }
     final lines = result.first;
     if (lines.isEmpty) return;
     // Pick the meter whose number is visible in the photo.
@@ -593,6 +639,14 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
     }
     if (!mounted) return;
     final found = meterCandidates(lines, previous: previous, meterNo: meterNo);
+    if (shot != null) {
+      // What is inside the frame comes first.
+      final framed = stripReading(lines, redStart: shot!.redStart);
+      if (framed != null) {
+        found.remove(framed);
+        found.insert(0, framed);
+      }
+    }
     setState(() {
       _found = found;
       _error = found.isEmpty ? tr(context, 'scan_failed') : null;
@@ -616,7 +670,10 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
     } else {
       _meterId = widget.meterId;
     }
-    _loadMeters();
+    _photo = r?['photo'] as String?;
+    _loadMeters().then((_) {
+      if (widget.autoScan && mounted) _readPhoto();
+    });
   }
 
   @override
@@ -695,9 +752,13 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
       'meter_id': _meterId,
       'value': v,
       'date': dateIso,
-      'source': _fromPhoto ? 'photo' : 'manual',
+      'source': _fromPhoto ? 'photo' : (widget.row?['source'] ?? 'manual'),
+      'photo': _photo,
       'note': _note.text.trim(),
     });
+    final old = widget.row?['photo'] as String?;
+    if (old != null && old != _photo) await Db.deletePhotoFile(old);
+    _newPhoto = null;
     if (!mounted) return;
     Navigator.of(context).pop();
   }
@@ -719,7 +780,11 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
     for (final m in _meters) {
       if ((m['id'] as num).toInt() == _meterId) unit = m['unit'] as String?;
     }
-    return Scaffold(
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) async {
+        if (_newPhoto != null) await deletePhoto(_newPhoto);
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(widget.row == null ? tr(context, 'add_reading') : tr(context, 'edit')),
         actions: [
@@ -763,6 +828,10 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
             icon: const Icon(Icons.document_scanner),
             label: Text(tr(context, 'read_meter')),
           ),
+          if (_photo != null) ...[
+            const SizedBox(height: 8),
+            _strip(context, _photo!, 90),
+          ],
           if (_found.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(tr(context, 'check_reading'), style: const TextStyle(color: Hw.amber)),
@@ -771,7 +840,7 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
               children: [
                 for (final v in _found)
                   ChoiceChip(
-                    label: Text(plainNum(v)),
+                    label: Text(readingNum(v)),
                     selected: parseNum(_value.text) == v,
                     onSelected: (_) => setState(() => _value.text = fieldNum(v)),
                   ),
@@ -816,6 +885,7 @@ class _ReadingEditScreenState extends State<ReadingEditScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

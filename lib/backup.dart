@@ -15,7 +15,7 @@ import 'util.dart';
 const String _magic = 'HWBK1\n';
 const String _dataName = 'data.json';
 const String _vaultName = 'vault.hwpv';
-const List<String> _photoFolders = ['receipts', 'warranties', 'notes'];
+const List<String> _photoFolders = ['receipts', 'warranties', 'notes', 'meter_photos'];
 
 class BadBackup implements Exception {
   const BadBackup();

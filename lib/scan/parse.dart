@@ -437,3 +437,34 @@ List<double> meterCandidates(List<OcrLine> lines, {double? previous, String mete
   final keys = scored.keys.toList()..sort((a, b) => scored[b]!.compareTo(scored[a]!));
   return keys.take(4).toList();
 }
+
+/// The value inside the camera frame: the row with the most digits, read as one number.
+/// [redStart] is where red digits begin; those are decimals.
+double? stripReading(List<OcrLine> lines, {double? redStart}) {
+  var digits = '';
+  var left = 0.0, right = 0.0;
+  var dot = false;
+  for (final row in groupRows(lines)) {
+    final raw = rowText(row)
+        .replaceAll(RegExp(r'[Oo]'), '0')
+        .replaceAll(RegExp(r'kwh|m3|m³', caseSensitive: false), '');
+    final d = raw.replaceAll(RegExp(r'[^0-9.,]'), '').replaceAll(',', '.');
+    final only = d.replaceAll('.', '');
+    if (only.length > digits.replaceAll('.', '').length) {
+      digits = d;
+      left = row.first.left;
+      right = row.last.right;
+      dot = d.contains('.');
+    }
+  }
+  var only = digits.replaceAll('.', '');
+  if (only.length < 2 || only.length > 10) return null;
+  if (dot) return double.tryParse(digits);
+  if (redStart != null && right > left) {
+    final n = ((right - redStart) / (right - left) * only.length).round();
+    if (n >= 1 && n <= 3 && n < only.length) {
+      only = '${only.substring(0, only.length - n)}.${only.substring(only.length - n)}';
+    }
+  }
+  return double.tryParse(only);
+}

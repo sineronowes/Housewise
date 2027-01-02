@@ -56,15 +56,29 @@ Color _billStatusColor(String s) {
 }
 
 /// Utility log: bills on one tab, meter readings on the other.
-class UtilitiesScreen extends StatelessWidget {
+class UtilitiesScreen extends StatefulWidget {
   final int initialTab;
   const UtilitiesScreen({super.key, this.initialTab = 0});
+
+  @override
+  State<UtilitiesScreen> createState() => _UtilitiesScreenState();
+}
+
+class _UtilitiesScreenState extends State<UtilitiesScreen> {
+  int _version = 0; // reloads the tabs after a scanned reading
+
+  Future<void> _scanReading() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const ReadingEditScreen(autoScan: true)),
+    );
+    if (mounted) setState(() => _version++);
+  }
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
-      initialIndex: initialTab,
+      initialIndex: widget.initialTab,
       child: Scaffold(
         body: SafeArea(
           child: Column(
@@ -84,6 +98,14 @@ class UtilitiesScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    IconButton.filledTonal(
+                      tooltip: tr(context, 'read_meter'),
+                      style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFF14325A)),
+                      icon: const Icon(Icons.document_scanner, color: Hw.cyan),
+                      onPressed: _scanReading,
+                    ),
+                    const SizedBox(width: 6),
                     IconButton.filledTonal(
                       tooltip: tr(context, 'estimator'),
                       style: IconButton.styleFrom(
@@ -131,7 +153,12 @@ class UtilitiesScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const Expanded(child: TabBarView(children: [BillsTab(), MetersTab(), EnergyTab()])),
+              Expanded(
+                child: TabBarView(
+                  key: ValueKey(_version),
+                  children: const [BillsTab(), MetersTab(), EnergyTab()],
+                ),
+              ),
             ],
           ),
         ),

@@ -340,7 +340,7 @@ class Db {
   static Future<void> deletePhotoFile(String? path) async {
     if (path == null || path.isEmpty) return;
     try {
-      final f = File(path);
+      final f = p.isAbsolute(path) ? File(path) : photoFile(path);
       if (await f.exists()) await f.delete();
     } catch (_) {}
   }

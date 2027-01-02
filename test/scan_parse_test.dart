@@ -105,4 +105,12 @@ void main() {
     expect(v.first, 4827);
     expect(v, isNot(contains(7788123)));
   });
+
+  test('framed meter digits, red ones are decimals', () {
+    // Eight digits from x=0 to x=160, red from x=100.
+    final lines = [const OcrLine('0 0 0 8 0 0 9 9', 0, 0, 160, 40)];
+    expect(stripReading(lines, redStart: 100), 80.099);
+    expect(stripReading(lines), 80099);
+    expect(stripReading([const OcrLine('12345.6 kWh', 0, 0, 100, 40)]), 12345.6);
+  });
 }

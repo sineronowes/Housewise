@@ -13,6 +13,7 @@ const Map<String, Map<String, String>> _strings = {
 };
 
 const Map<String, String> _en = {
+  'point_meter': 'Point at the meter value',
   'from_pdf': 'Choose a PDF file',
   'reading_file': 'Reading…',
   'read_failed': 'Could not read it. Try a clearer picture. The first use needs internet once.',
@@ -681,6 +682,7 @@ const Map<String, String> _en = {
 };
 
 const Map<String, String> _ur = {
+  'point_meter': 'میٹر کی ریڈنگ پر رکھیں',
   'from_pdf': 'PDF فائل چنیں',
   'reading_file': 'پڑھا جا رہا ہے…',
   'read_failed': 'پڑھا نہیں جا سکا۔ صاف تصویر سے دوبارہ کوشش کریں۔ پہلی بار انٹرنیٹ درکار ہے۔',
